@@ -1098,3 +1098,26 @@ document.addEventListener('click', (e) => {
 });
 
 render();
+
+// ---------- maintenance ----------
+// From MAINT.from on, the whole game shows only the maintenance notice (no end date).
+const MAINT = { from: 1797552271000, reason: '강재원의 인사 압제' };
+function enterMaintenance() {
+  if (document.getElementById('maint')) return;
+  try { if (net) net.end(); } catch { /* already closed */ }
+  try { stopBGM(); } catch { /* no audio yet */ }
+  const el = document.createElement('div');
+  el.id = 'maint';
+  el.innerHTML = `<div class="maintbox">
+    <div class="mainticon">🚧</div>
+    <div class="mainttitle">무기한 점검 중</div>
+    <p class="maintreason">점검 사유<br><b>${esc2(MAINT.reason)}</b></p>
+    <p class="maintnote">점검이 끝날 때까지 게임을 이용할 수 없어요.</p>
+  </div>`;
+  document.body.appendChild(el);
+}
+function checkMaintenance() {
+  if (Date.now() >= MAINT.from) enterMaintenance();
+}
+checkMaintenance();
+setInterval(checkMaintenance, 5000);

@@ -672,3 +672,12 @@ button.orsv:hover { border-color: #4ade80; }
 @keyframes fxhit { 0%, 100% { transform: translateX(0); filter: none; } 20% { transform: translateX(-7px) rotate(-2deg); filter: brightness(1.6) saturate(1.6); } 60% { transform: translateX(7px) rotate(2deg); filter: hue-rotate(-30deg) brightness(1.3); } }
 @keyframes fxblock { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 25% { box-shadow: 0 0 0 5px #86efac, 0 0 30px 10px #22c55e; transform: scale(1.05); } }
 @keyframes fxgust { 0% { transform: none; filter: none; } 35% { transform: translateX(26px) skewX(-14deg); filter: blur(3px); opacity: .4; } 60% { transform: translateX(-18px) skewX(10deg); filter: blur(2px); opacity: .6; } 100% { transform: none; filter: none; opacity: 1; } }
+
+/* ---------- maintenance ---------- */
+#maint { position: fixed; inset: 0; z-index: 9999; background: #07070f; display: flex; align-items: center; justify-content: center; padding: 20px; }
+.maintbox { width: 100%; max-width: 420px; background: var(--bg); border: 4px solid #fbbf24; box-shadow: 8px 8px 0 #000; padding: 28px 18px; text-align: center; color: #fff; }
+.mainticon { font-size: 56px; line-height: 1; margin-bottom: 10px; }
+.mainttitle { font-size: 24px; color: #fbbf24; text-shadow: 3px 3px 0 #000; margin-bottom: 16px; }
+.maintreason { font-size: 12px; color: #b8b8d0; line-height: 2; margin-bottom: 14px; }
+.maintreason b { font-size: 17px; color: #fff; }
+.maintnote { font-size: 11px; color: var(--muted); }
