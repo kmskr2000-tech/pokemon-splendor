@@ -53,7 +53,7 @@ showInAppGuide();
 import { CARDS } from '../data/cards.js?v=1797503993';
 import { ACHIEVEMENTS, checkAchievements } from '../data/achievements.js?v=1797503993';
 import { CHALLENGES, challengeWon } from '../data/challenges.js?v=1797503993';
-import { createController, describeItem } from './controller.js?v=1797503993';
+import { createController, describeItem, ITEM_INFO } from './controller.js?v=1797503993';
 import * as V from './view.js?v=1797503993';
 import { NetSession, EMOTES, TONGUE } from '../net/session.js?v=1797503993';
 import { listRooms, watchRooms, loadMatches, watchMatches, watchFinalPick, writeFinalPick } from '../net/fireroom.js?v=1797503993';
@@ -107,7 +107,93 @@ function showItemFlash(ev) {
   box.appendChild(el);
   while (box.children.length > 3) box.removeChild(box.firstChild);
   setTimeout(() => el.remove(), 4000);
-  try { if (mine) sfx.lose(); else sfx.reserve(); } catch {}
+  itemSound(ev, mine);
+  if (!REDUCED_MOTION) {
+    showItemCutIn(ev, mine);
+    // Panels are re-rendered right after this call: decorate them once that is done.
+    setTimeout(() => itemBoardFx(ev), 0);
+  }
+}
+
+// Item sounds: a rising cue for the user, a sting for the victim, a clang when blocked.
+function itemSound(ev, mine) {
+  try {
+    if (ev.blocked) { sfx.discard(); setTimeout(() => sfx.reserve(), 140); }
+    else if (mine) { sfx.lose(); }
+    else if (['coin', 'coupon', 'candy', 'shield'].includes(ev.item)) sfx.evolve();
+    else { sfx.catch(); }
+  } catch {}
+}
+
+// Fighting-game style cut-in across the middle of the screen (never blocks taps).
+const ITEM_TONE = { thief: '#7c3aed', gust: '#0ea5e9', rush: '#dc2626', snatch: '#db2777', shield: '#16a34a', coin: '#d97706', coupon: '#ea580c', candy: '#c026d3' };
+let _cutTimer = null;
+function showItemCutIn(ev, mine) {
+  const info = ITEM_INFO[ev.item] || { icon: '🎒', name: ev.item };
+  let el = document.getElementById('itemcut');
+  if (!el) { el = document.createElement('div'); el.id = 'itemcut'; document.body.appendChild(el); }
+  const user = ctrl.game.players[ev.player]?.name ?? '';
+  const tg = Number.isInteger(ev.target) ? ctrl.game.players[ev.target]?.name ?? '' : '';
+  const tone = ev.blocked ? '#16a34a' : ITEM_TONE[ev.item] || '#7c3aed';
+  const sparks = Array.from({ length: 14 }, (_, i) => {
+    const a = (i / 14) * Math.PI * 2;
+    const r = 90 + (i % 3) * 46;
+    return `<i style="--dx:${Math.round(Math.cos(a) * r)}px;--dy:${Math.round(Math.sin(a) * r * 0.55)}px;--d:${(i % 5) * 40}ms">${ev.blocked ? '🛡' : info.icon}</i>`;
+  }).join('');
+  el.className = `${ev.blocked ? 'blocked ' : ''}${mine ? 'hitme' : ''}`;
+  el.style.setProperty('--tone', tone);
+  el.innerHTML = `<div class="ic-flash"></div>
+    <div class="ic-band">
+      <div class="ic-sparks">${sparks}</div>
+      <div class="ic-icon">${ev.blocked ? '🛡' : info.icon}</div>
+      <div class="ic-text">
+        <div class="ic-who">${esc2(user)}${tg ? ` <span>▶</span> ${esc2(tg)}` : ''}</div>
+        <div class="ic-name">${ev.blocked ? `${info.name} 막힘!` : info.name}</div>
+      </div>
+    </div>`;
+  el.hidden = false;
+  clearTimeout(_cutTimer);
+  _cutTimer = setTimeout(() => { el.hidden = true; el.innerHTML = ''; }, 1900);
+}
+
+// On-board effects: who used it glows, the victim shakes, and the thing that
+// moved (a ball, a reserved card) flies between the two panels.
+function itemBoardFx(ev) {
+  if (!ctrl) return;
+  const panel = (seat) => document.querySelector(`.opp[data-id="${seat}"]`) || (seat === ctrl.human ? document.getElementById('me') : null);
+  const tag = (node, cls, ms = 1300) => { if (!node) return; node.classList.add(cls); setTimeout(() => node.classList.remove(cls), ms); };
+  const from = panel(ev.player);
+  const to = Number.isInteger(ev.target) ? panel(ev.target) : null;
+  tag(from, 'fx-cast');
+  if (ev.blocked) { tag(to, 'fx-block'); return; }
+  if (to) tag(to, ev.item === 'rush' ? 'fx-rush' : 'fx-hit');
+  const fly = (src, a, b) => {
+    if (!a || !b) return;
+    const r1 = a.getBoundingClientRect(); const r2 = b.getBoundingClientRect();
+    if (!r1.width || !r2.width) return;
+    const img = document.createElement('img');
+    img.src = src; img.className = 'fx-fly';
+    Object.assign(img.style, { left: `${r1.left + r1.width / 2 - 24}px`, top: `${r1.top + r1.height / 2 - 24}px` });
+    document.body.appendChild(img);
+    const dx = r2.left + r2.width / 2 - (r1.left + r1.width / 2);
+    const dy = r2.top + r2.height / 2 - (r1.top + r1.height / 2);
+    const anim = img.animate([
+      { transform: 'translate(0,0) scale(.6) rotate(0)', opacity: 0 },
+      { transform: 'translate(0,-30px) scale(1.6) rotate(180deg)', opacity: 1, offset: 0.25 },
+      { transform: `translate(${dx}px,${dy}px) scale(.8) rotate(720deg)`, opacity: 1 },
+    ], { duration: 950, easing: 'cubic-bezier(.3,.7,.3,1)', delay: 250 });
+    anim.onfinish = () => img.remove();
+  };
+  if (ev.item === 'thief' && ev.color) fly(V.ballSrc(ev.color), to, from);
+  if (ev.item === 'coin' && ev.color) fly(V.ballSrc(ev.color), document.getElementById('supply'), from);
+  if (ev.item === 'snatch' && ev.cardId) {
+    const card = ctrl.cardsById.get(ev.cardId);
+    if (card) fly(`assets/pokemon/${card.dex}.png`, to, from);
+  }
+  if (ev.item === 'gust' && ev.tier) {
+    const row = document.querySelectorAll('#board .tier-row')[3 - ev.tier];
+    tag(row, 'fx-gust', 1100);
+  }
 }
 // Hall of fame (past champions) and their name badges; inputs change rarely.
 let _hallMemo = { m: null, p: null, v: null, b: new Map() };

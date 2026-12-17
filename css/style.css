@@ -638,3 +638,37 @@ button.orsv:hover { border-color: #4ade80; }
 .emote-bubble.itemflash { border-color: #a78bfa; font-size: 13px; }
 .emote-bubble.itemflash.hitme { border-color: #f87171; background: #3b0d0d; }
 .emote-bubble.itemflash.blocked { border-color: #86efac; }
+
+/* ---------- item cut-in and board effects ---------- */
+#itemcut { position: fixed; inset: 0; z-index: 225; pointer-events: none; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+#itemcut[hidden] { display: none; }
+.ic-flash { position: absolute; inset: 0; background: radial-gradient(circle at center, var(--tone), transparent 70%); opacity: 0; animation: icflash 1.9s ease-out forwards; }
+#itemcut.hitme .ic-flash { background: radial-gradient(circle at center, transparent 35%, #dc2626 110%); animation-name: ichurt; }
+.ic-band { position: relative; width: 120%; padding: 14px 0; display: flex; align-items: center; justify-content: center; gap: 14px;
+  background: linear-gradient(100deg, transparent 0, #0b0b18 12%, var(--tone) 50%, #0b0b18 88%, transparent 100%);
+  border-top: 4px solid #fde68a; border-bottom: 4px solid #fde68a; box-shadow: 0 0 40px var(--tone);
+  transform: skewY(-4deg); animation: icband 1.9s cubic-bezier(.2,.9,.2,1) forwards; }
+.ic-icon { font-size: min(22vw, 96px); line-height: 1; filter: drop-shadow(0 0 14px #fff); animation: icicon 1.9s cubic-bezier(.2,1.4,.3,1) forwards; }
+.ic-text { text-align: left; animation: ictext 1.9s ease-out forwards; }
+.ic-who { font-size: 13px; color: #fde68a; text-shadow: 2px 2px 0 #000; white-space: nowrap; }
+.ic-who span { color: #fff; margin: 0 4px; }
+.ic-name { font-size: min(9vw, 40px); font-weight: 900; color: #fff; -webkit-text-stroke: 2px #000; paint-order: stroke fill; text-shadow: 4px 4px 0 #000; white-space: nowrap; }
+#itemcut.blocked .ic-name { color: #bbf7d0; }
+.ic-sparks { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
+.ic-sparks i { position: absolute; font-style: normal; font-size: 22px; opacity: 0; animation: icspark 1.1s ease-out forwards; animation-delay: calc(200ms + var(--d)); }
+@keyframes icband { 0% { transform: skewY(-4deg) translateX(-110%); } 14% { transform: skewY(-4deg) translateX(3%); } 20%, 78% { transform: skewY(-4deg) translateX(0); opacity: 1; } 100% { transform: skewY(-4deg) translateX(110%); opacity: 0; } }
+@keyframes icicon { 0%, 10% { transform: scale(0) rotate(-200deg); } 26% { transform: scale(1.5) rotate(12deg); } 36% { transform: scale(.9) rotate(-6deg); } 46%, 100% { transform: scale(1) rotate(0); } }
+@keyframes ictext { 0%, 16% { opacity: 0; transform: translateX(60px); } 30%, 100% { opacity: 1; transform: none; } }
+@keyframes icflash { 0% { opacity: 0; } 12% { opacity: .75; } 40% { opacity: .25; } 100% { opacity: 0; } }
+@keyframes ichurt { 0% { opacity: 0; } 12% { opacity: .95; } 30% { opacity: .4; } 45% { opacity: .8; } 100% { opacity: 0; } }
+@keyframes icspark { 0% { opacity: 1; transform: translate(0, 0) scale(.4) rotate(0); } 100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(1.3) rotate(260deg); } }
+.fx-cast { animation: fxcast 1.2s ease-out; }
+.fx-hit { animation: fxhit .6s linear 2; }
+.fx-rush { animation: fxhit .25s linear 5; outline: 3px solid #dc2626; }
+.fx-block { animation: fxblock 1.2s ease-out; }
+.fx-gust { animation: fxgust 1.1s ease-in-out; }
+.fx-fly { position: fixed; width: 48px; height: 48px; z-index: 226; pointer-events: none; image-rendering: pixelated; filter: drop-shadow(0 0 8px #fde68a); }
+@keyframes fxcast { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 30% { box-shadow: 0 0 0 4px #fde68a, 0 0 26px 8px #a78bfa; } }
+@keyframes fxhit { 0%, 100% { transform: translateX(0); filter: none; } 20% { transform: translateX(-7px) rotate(-2deg); filter: brightness(1.6) saturate(1.6); } 60% { transform: translateX(7px) rotate(2deg); filter: hue-rotate(-30deg) brightness(1.3); } }
+@keyframes fxblock { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 25% { box-shadow: 0 0 0 5px #86efac, 0 0 30px 10px #22c55e; transform: scale(1.05); } }
+@keyframes fxgust { 0% { transform: none; filter: none; } 35% { transform: translateX(26px) skewX(-14deg); filter: blur(3px); opacity: .4; } 60% { transform: translateX(-18px) skewX(10deg); filter: blur(2px); opacity: .6; } 100% { transform: none; filter: none; opacity: 1; } }
