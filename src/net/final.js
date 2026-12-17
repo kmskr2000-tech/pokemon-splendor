@@ -12,7 +12,7 @@
 //   the higher league seed.
 // - Overall winner: league points + tournament points (ties: tournament place).
 
-import { EVENT, FINAL, eventStandings, leaguePoints, cleanPid } from './stats.js?v=1797492265';
+import { EVENT, FINAL, EVENT1, FINAL1, EVENT2, FINAL2, eventStandings, leaguePoints, cleanPid } from './stats.js?v=1797492265';
 
 export const MATCH_KEYS = ['S1', 'S2', 'T3', 'F1'];
 export const MATCH_LABEL = { S1: '4강 1경기', S2: '4강 2경기', T3: '3·4위전', F1: '결승' };
@@ -137,16 +137,18 @@ export function myOpenMatch(state, pid) {
 // Past events and their winners, derived from the same records with each
 // season's (frozen) rules, so every client shows the same champion.
 export const SEASONS = [
-  { id: 1, title: '1차 이벤트', sub: '최다승 리그 + 파이널 토너먼트', period: '2026.11.23 ~ 12.3', badge: '🏆', event: EVENT, final: FINAL },
+  { id: 1, title: '1차 이벤트', sub: '최다승 리그 + 파이널 토너먼트', period: '2026.11.23 ~ 12.3', badge: '🏆', event: EVENT1, final: FINAL1 },
+  { id: 2, title: '2차 이벤트', sub: '아이템전 리그 + 파이널', period: '2026.12.17 ~ 12.21', badge: '🎒', event: EVENT2, final: FINAL2 },
 ];
 
 /**
  * -> [{ id, title, sub, period, badge, champion: { pid, name, lp, tp, total } | null, table }]
  * A season appears with champion = null until its final is decided.
  */
-export function hallOfFame(matches, pick = null, now = Date.now()) {
+// picks: { [final.pickId]: pick } — each season's own semifinal pick.
+export function hallOfFame(matches, picks = {}, now = Date.now()) {
   return SEASONS.map((s) => {
-    const st = finalState(matches, pick, now, s.event, s.final);
+    const st = finalState(matches, (picks || {})[s.final.pickId] || null, now, s.event, s.final);
     return { id: s.id, title: s.title, sub: s.sub, period: s.period, badge: s.badge, champion: st.champion, table: st.table };
   });
 }

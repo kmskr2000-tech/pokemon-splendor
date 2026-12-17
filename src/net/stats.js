@@ -122,8 +122,9 @@ export function duelPairs(matches, myPid = '') {
 // until `end` (UTC ms). Matches recorded at or after `end` don't count.
 // Baseline rows are matched to players by any name they have used, so a
 // rename after the snapshot still keeps the baseline.
-export const EVENT = {
-  title: '최다승 이벤트',
+// Season 1 (frozen: the hall of fame is computed from these).
+export const EVENT1 = {
+  title: '최다승 리그',
   start: Date.UTC(2026, 10, 23, 5, 35, 0), // snapshot, 2026-11-23 14:35 KST (emote gate only)
   end: Date.UTC(2026, 11, 3, 0, 0, 0), // 2026-12-03 09:00 KST (extended one week from 11/26)
   // Second-round patch: event wins earned before `halveAt` count half.
@@ -141,6 +142,21 @@ export const EVENT = {
 };
 
 /** Is the event running at `now`? */
+// Season 2: item-mode league. Only games played in item rooms (room code starts
+// with 'I') from `start` on count; everyone starts from zero.
+export const EVENT2 = {
+  title: '아이템전 리그',
+  start: Date.UTC(2026, 11, 17, 11, 0, 0), // 2026-12-17 20:00 KST
+  end: Date.UTC(2026, 11, 20, 12, 0, 0), // 2026-12-20 21:00 KST
+  startLabel: '12/17(목) 오후 8시',
+  endLabel: '12/20(일) 오후 9시',
+  baseline: [],
+  itemsOnly: true,
+};
+
+/** The event that is running now. */
+export const EVENT = EVENT2;
+
 export const isEventActive = (now = Date.now(), ev = EVENT) => now >= ev.start && now < ev.end;
 
 /**
@@ -164,6 +180,10 @@ export function eventStandings(matches, ev = EVENT) {
 
 /** Wins and games added since the snapshot baseline, for matches before ev.end. */
 function addedWins(matches, ev) {
+  if (ev.itemsOnly) { // item-mode season: item-room records inside the window only
+    matches = Object.fromEntries(Object.entries(matches || {})
+      .filter(([k, m]) => k.startsWith('I') && m && Number.isFinite(m.at) && m.at >= ev.start));
+  }
   const inWin = {};
   const names = new Map(); // pid -> every name used
   for (const [k, m] of Object.entries(matches || {})) {
@@ -213,7 +233,8 @@ export function formatRemain(ms) {
 // ---------- final tournament (after the league) ----------
 
 // League points + 1:1 tournament points decide the overall winner.
-export const FINAL = {
+export const FINAL1 = {
+  pickId: '0PICK0',
   title: '파이널 토너먼트',
   slots: 4, // league top N advance (next one is the reserve)
   leagueMax: 10, // league points of the league winner
@@ -222,6 +243,22 @@ export const FINAL = {
   points: [10, 6, 3, 0], // champion, runner-up, 3rd, 4th
   dayLabel: '12/3(목)',
 };
+
+// Season 2 final: the day after the item league, played in item mode.
+export const FINAL2 = {
+  pickId: '0PICK2',
+  title: '아이템전 파이널',
+  slots: 4,
+  leagueMax: 10,
+  pickBy: Date.UTC(2026, 11, 21, 3, 0, 0), // 2026-12-21 12:00 KST
+  end: Date.UTC(2026, 11, 21, 15, 0, 0), // 2026-12-21 24:00 KST
+  points: [10, 6, 3, 0],
+  dayLabel: '12/21(월)',
+  items: true,
+};
+
+/** The final of the running event. */
+export const FINAL = FINAL2;
 
 /**
  * League points for event standings rows: leagueMax x wins / leader's wins,

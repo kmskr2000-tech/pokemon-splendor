@@ -89,13 +89,13 @@ export function watchMatches(cb, onError = () => {}) {
 // Kept under the rooms path (the one place every client may write). The node
 // looks like a started room with a far-future host heartbeat, so no client
 // lists it or sweeps it as a dead room.
-const PICK_PATH = `${ROOMS_PATH}/0PICK0`;
+const pickPath = (id) => `${ROOMS_PATH}/${/^0PICK[0-9]$/.test(id) ? id : '0PICK0'}`; // one node per season
 const FAR_FUTURE = 4102444800000; // 2100-01-01
 
 /** Store the pick once (first write wins). Resolves the stored pick, or null on failure. */
-export async function writeFinalPick(pick) {
+export async function writeFinalPick(pick, id = '0PICK0') {
   try {
-    const ref = getDb().ref(PICK_PATH);
+    const ref = getDb().ref(pickPath(id));
     const cur = (await ref.once('value')).val();
     if (cur && cur.pick && cur.pick.pid) return cur.pick;
     await ref.update({ started: true, hostHb: FAR_FUTURE, created: Date.now(), pick: { pid: pick.pid, name: pick.name || '', by: pick.by || '', at: Date.now() } });
@@ -104,8 +104,8 @@ export async function writeFinalPick(pick) {
 }
 
 /** Live pick: cb(pick | null). Returns unsubscribe. */
-export function watchFinalPick(cb) {
-  const ref = getDb().ref(`${PICK_PATH}/pick`);
+export function watchFinalPick(cb, id = '0PICK0') {
+  const ref = getDb().ref(`${pickPath(id)}/pick`);
   const handler = (s) => { const v = s.val(); cb(v && v.pid ? v : null); };
   ref.on('value', handler, () => cb(null));
   return () => { try { ref.off('value', handler); } catch {} };
@@ -286,6 +286,7 @@ function classifyRooms(snap) {
         rooms.push({
           code,
           final: r.final || null,
+          items: !!r.items,
           started: true,
           title: r.title || '제목 없음',
           hostName: r.hostName || '?',
@@ -300,6 +301,7 @@ function classifyRooms(snap) {
       rooms.push({
         code,
         final: r.final || null,
+        items: !!r.items,
         title: r.title || '제목 없음',
         hostName: r.hostName || '?',
         playerCount: 1 + guests, // host + guests
@@ -384,6 +386,7 @@ export class FirebaseRoom {
         hostName: hostName || '?',
         turnLimitMs,
         final: opts.final || null, // { key, pids: [a, b] } for a tournament match room
+        items: opts.items ? true : null, // item-mode room
       });
       this.code = code;
       // Host presence: unique hostId + heartbeat. If this client disconnects,
@@ -680,7 +683,7 @@ export class FirebaseRoom {
             this._startFallbackDone = true;
             const si = r.startInfo;
             // Simulate receiving START message.
-            this.onmessage(0, { t: 'start', seed: si.seed, names: si.names, aiNames: si.aiNames || [], turnLimitMs: si.turnLimitMs });
+            this.onmessage(0, { t: 'start', seed: si.seed, names: si.names, pids: si.pids, aiNames: si.aiNames || [], turnLimitMs: si.turnLimitMs, items: !!si.items });
           }
           // Host presence (guest only, after join). onleave(0) = host gone.
           if (!this.isHost && this._joinToken === null) {

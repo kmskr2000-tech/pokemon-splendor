@@ -3,7 +3,7 @@
 
 import { COLORS, MASTER, PHASES, TOKEN_KEYS } from '../core/constants.js?v=1797492265';
 import { getBonuses, getPoints, tokenCount, bonusList, isSpecial } from '../core/engine.js?v=1797492265';
-import { BALLS, TRAINERS, evoText } from './controller.js?v=1797492265';
+import { BALLS, TRAINERS, evoText, ITEM_INFO } from './controller.js?v=1797492265';
 import { dexSummary } from '../storage/store.js?v=1797492265';
 import { ACHIEVEMENTS } from '../data/achievements.js?v=1797492265';
 import { CHALLENGES, challengeProgress } from '../data/challenges.js?v=1797492265';
@@ -121,6 +121,60 @@ const bonusPips = (p) => {
   return COLORS.map((c) => `<span class="pip d-${c}" title="${BALLS[c].name}">${b[c]}</span>`).join('');
 };
 
+// Item mode: active effects on a player (public).
+const fxChips = (p) => {
+  const fx = p.fx || {};
+  return `${fx.shield ? ' <span title="방어 중">🛡</span>' : ''}${fx.rush ? ' <span title="재촉당함">⏰</span>' : ''}${fx.coupon ? ' <span title="할인쿠폰">🎫</span>' : ''}${fx.candy ? ' <span title="이상한사탕">🍬</span>' : ''}`;
+};
+
+// Item mode: my items. Buttons work in my action phase, one item per turn.
+function itemBarHTML(ctrl) {
+  const s = ctrl.state;
+  if (!s.itemMode || ctrl.spectator) return '';
+  const me = ctrl.me;
+  const can = ctrl.canUseItem();
+  const used = s.itemTurn === s.turn && ctrl.isHumanTurn;
+  const btns = (me.items || []).map((k) => `<button class="itembtn" data-action="item-open" data-item="${k}" ${can ? '' : 'disabled'}>${ITEM_INFO[k].icon} ${ITEM_INFO[k].name}</button>`).join('');
+  const fx = fxChips(me);
+  if (!btns && !fx) return '';
+  return `<div class="itembar"><span class="itemlbl">🎒${used ? ' <small>(이번 턴 사용함)</small>' : ''}</span>${btns || '<small class="itemnone">아이템 없음</small>'}${fx ? `<span class="itemfx">${fx}</span>` : ''}</div>`;
+}
+
+function itemSheetHTML(ctrl, sh) {
+  const s = ctrl.state;
+  const info = ITEM_INFO[sh.item];
+  const others = s.players.filter((p) => p.id !== ctrl.human);
+  const head = `<div class="sheet-back" data-action="close"></div><div class="sheet wide">
+    <div class="sheet-title">${info.icon} ${info.name}</div><p class="sheet-p">${info.desc}</p>`;
+  const foot = (go = '') => `<div class="btnrow"><button class="btn ghost" data-action="close">취소</button>${go}</div></div>`;
+  const needsTarget = ['thief', 'rush', 'snatch'].includes(sh.item);
+  if (needsTarget && sh.target == null) {
+    const list = others.map((p) => `<button class="btn alt" data-action="item-target" data-id="${p.id}">${esc(p.name)}${(p.fx || {}).shield ? ' 🛡' : ''}</button>`).join('');
+    return `${head}<div class="olbl">■ 누구에게 쓸까요?</div><div class="btnrow col">${list}</div>${foot()}`;
+  }
+  const tg = needsTarget ? s.players[sh.target] : null;
+  const tgLine = tg ? `<div class="olbl">■ 대상: ${esc(tg.name)}${(tg.fx || {}).shield ? ' <small>(🛡 방어 중 — 막힐 수 있어요)</small>' : ''}</div>` : '';
+  if (sh.item === 'thief') {
+    const cols = COLORS.filter((c) => tg.tokens[c] > 0).map((c) => `<button class="itempick" data-action="item-use" data-color="${c}">${ballImg(c, 'ballspr')}<small>${tg.tokens[c]}개</small></button>`).join('');
+    return `${head}${tgLine}<div class="itempicks">${cols || '<div class="empty-note">가져올 볼이 없어요.</div>'}</div>${foot()}`;
+  }
+  if (sh.item === 'snatch') {
+    const full = ctrl.me.hand.length >= 3;
+    const cards = tg.hand.map((card) => `<button class="orsv" data-action="item-use" data-card="${card.id}" ${full ? 'disabled' : ''}>${staticSprite(card)}${card.name} <small>${tierLabel[card.tier]}${card.points ? ` · ${card.points}점` : ''}</small></button>`).join('');
+    return `${head}${tgLine}${full ? '<p class="sheet-p">내 찜이 3장이라 가져올 수 없어요.</p>' : ''}<div class="ohand">${cards || '<div class="empty-note">찜한 카드가 없어요.</div>'}</div>${foot()}`;
+  }
+  if (sh.item === 'rush') return `${head}${tgLine}${foot('<button class="btn primary" data-action="item-use">사용</button>')}`;
+  if (sh.item === 'gust') {
+    const tiers = [3, 2, 1].map((t) => `<button class="btn alt" data-action="item-use" data-tier="${t}">${t}단계 새로 깔기</button>`).join('');
+    return `${head}<div class="btnrow col">${tiers}</div>${foot()}`;
+  }
+  if (sh.item === 'coin') {
+    const cols = COLORS.filter((c) => s.supply[c] > 0).map((c) => `<button class="itempick" data-action="item-use" data-color="${c}">${ballImg(c, 'ballspr')}<small>${s.supply[c]}개</small></button>`).join('');
+    return `${head}<div class="itempicks">${cols}</div>${foot()}`;
+  }
+  return `${head}${foot('<button class="btn primary" data-action="item-use">사용</button>')}`;
+}
+
 export function opponentsHTML(ctrl) {
   const s = ctrl.state;
   // Spectators see every player up here (their bottom panel is hidden).
@@ -135,6 +189,7 @@ export function opponentsHTML(ctrl) {
       <div class="pips">${bonusPips(p)}</div>
       <div class="olbl2">가진 볼</div>
       <div class="otks2">${tk || '<span class="none">없음</span>'}</div>
+      ${s.itemMode ? `<div class="oitems">🎒${(p.items || []).length}${fxChips(p)}</div>` : ''}
       <div class="meta">찜 ${p.hand.length} · 포켓몬 ${p.tableau.length}마리<br><span class="more">눌러서 자세히</span></div>
     </button>`;
   }).join('');
@@ -215,8 +270,12 @@ export function meHTML(ctrl) {
 // ---------- action bar ----------
 
 export function actionBarHTML(ctrl) {
-  const s = ctrl.state;
   if (ctrl.finished) return '<div class="hint">게임이 끝났어요.</div>';
+  return itemBarHTML(ctrl) + actionBarBodyHTML(ctrl);
+}
+
+function actionBarBodyHTML(ctrl) {
+  const s = ctrl.state;
   if (!ctrl.isHumanTurn) {
     return aiToastHTML(ctrl) || `<div class="hint">${ctrl.current.name}이(가) 생각 중…</div>`;
   }
@@ -327,6 +386,7 @@ function shortfallHTML(player, card) {
 export function sheetHTML(ctrl) {
   const sh = ctrl.sheet;
   if (!sh) return '';
+  if (sh.kind === 'item') return itemSheetHTML(ctrl, sh);
   if (sh.kind === 'opp') {
     const p = ctrl.state.players[sh.playerId];
     return p ? oppSheetHTML(p, ctrl) : '';
@@ -649,7 +709,7 @@ export function eventBannerHTML(rows, now = Date.now()) {
     : tops.length ? `${tops.map((r) => esc(r.name)).join(', ')} <b>${tops[0].wins}승</b>`
       : '아직 없음';
   return `<div class="evbanner" data-action="net-stats" data-tab="event">
-    <div class="evtitle">🎉 최다승 리그${over ? ' 종료' : ''}</div>
+    <div class="evtitle">🎒 ${EVENT.title}${over ? ' 종료' : ''}</div>
     <div class="evline">${over ? '리그 최종 1위' : '현재 1위'} 👑 ${lead}</div>
     <div class="evline">${over ? '리그가 끝났어요' : `⏳ 리그 마감까지 <span class="evtimer">${formatRemain(EVENT.end - now)}</span>`}</div>
   </div>`;
@@ -708,33 +768,36 @@ function finalTeaserHTML(rows, now = Date.now()) {
 // Event rules notice (shown once per player, reopenable from the lobby).
 export function noticeHTML() {
   const [p1, p2, p3, p4] = FINAL.points;
+  const items = Object.values(ITEM_INFO).map((it) => `• ${it.icon} <b>${it.name}</b>: ${it.desc}`).join('<br>');
   return `<div class="overlay"><div class="panel netpanel">
-    <div class="title">📢 이벤트 공지 <small>11/26 업데이트</small></div>
+    <div class="title">📢 2차 이벤트 공지 <small>🎒 아이템전</small></div>
     <div class="rules notice">
-      <h4>■ 리그 연장</h4>
-      <p>• 리그 마감: <b>${EVENT.endLabel}</b> (일주일 연장)<br>
-      • 11/26 오전 9시 45분 이전에 쌓은 추가 승수는 <b>절반</b>만 인정. 이후 승리는 1승씩.<br>
-      • 😝 메롱: <b>모두</b> 한 판 ${TONGUE_MAX}번, 현재 1위는 ${TONGUE_MAX + TONGUE_LEADER_BONUS}번.</p>
-      <h4>■ 🏆 파이널 토너먼트 (${FINAL.dayLabel} 하루)</h4>
-      <p>• 진출: 리그 <b>상위 ${FINAL.slots}명</b> (5위는 예비)<br>
+      <h4>■ 🎒 아이템전이란</h4>
+      <p>• 방 만들 때 <b>아이템전 켜기</b>를 고르면 돼요 (이벤트 기간엔 기본으로 켜져 있어요).<br>
+      • 시작할 때 각자 <b>무작위 아이템 2개</b>를 받아요. 게임 중 추가로 얻지는 못해요.<br>
+      • 내 차례에 행동하기 <b>전에</b>, 한 턴에 <b>1개</b>만 쓸 수 있어요. 쓰고 나서 평소처럼 행동해요.<br>
+      • <b>사람끼리만</b> (AI 좌석 없음). 포켓몬·비용 등 나머지 규칙은 그대로예요.</p>
+      <h4>■ 아이템 8종</h4>
+      <p>${items}</p>
+      <h4>■ 아이템전 리그 (3일)</h4>
+      <p>• 기간: <b>${EVENT.startLabel} ~ ${EVENT.endLabel}</b><br>
+      • <b>아이템전 방</b>에서 끝난 판의 승수만 집계. 모두 0승에서 시작.<br>
+      • 단독 1등만 승리. 일반전 방은 집계되지 않아요.<br>
+      • 😝 메롱: 모두 한 판 ${TONGUE_MAX}번, 현재 1위는 ${TONGUE_MAX + TONGUE_LEADER_BONUS}번.</p>
+      <h4>■ 🏆 아이템전 파이널 (${FINAL.dayLabel} 하루)</h4>
+      <p>• 진출: 리그 <b>상위 ${FINAL.slots}명</b><br>
       • 리그 점수: <b>${FINAL.leagueMax} × 내 승수 ÷ 1위 승수</b> (0.5점 단위)<br>
-      • 방식: <b>1:1</b>, AI 없음. 4강·3·4위전 3판 2선승, 결승 5판 3선승<br>
+      • <b>1:1 아이템전</b>. 4강·3·4위전 3판 2선승, 결승 5판 3선승<br>
       • 토너먼트 점수: 우승 <b>${p1}</b> / 준우승 <b>${p2}</b> / 3위 <b>${p3}</b> / 4위 <b>${p4}</b><br>
-      • <b>최종 우승 = 리그 점수 + 토너먼트 점수</b> (동점이면 토너먼트 순위)</p>
-      <h4>■ 당일 일정</h4>
-      <p>• 오전 9시: 리그 마감, 진출자 확정<br>
-      • ~ 정오: 리그 1위가 4강 상대 지명 (안 고르면 4위와 대결)<br>
-      • 정오 ~ 자정: 4강 → 3·4위전·결승<br>
-      • 자정까지 못 치른 경기는 리그 순위가 높은 쪽 부전승</p>
-      <h4>■ 👑 리그 1위 혜택</h4>
-      <p>• 4강을 <b>1승 먼저 안고</b> 시작 (1-0)<br>
-      • 4강 <b>상대 지명권</b><br>
-      • 리그 챔피언 칭호, 메롱 ${TONGUE_MAX + TONGUE_LEADER_BONUS}번</p>
-      <h4>■ 경기 방법</h4>
+      • <b>최종 우승 = 리그 점수 + 토너먼트 점수</b> (동점이면 토너먼트 순위)<br>
+      • ~ 정오: 리그 1위가 4강 상대 지명 (안 고르면 4위와 대결). 지명 후 ~ 자정: 전 경기<br>
+      • 자정까지 못 치른 경기는 리그 순위가 높은 쪽 부전승<br>
+      • 리그 1위 혜택: 4강 <b>1승 선취</b>, 상대 지명권</p>
+      <h4>■ 경기 방법 (파이널)</h4>
       <p>• 대진이 정해지면 배너에 <b>"내 경기 입장"</b> 버튼이 떠요. 둘 다 누르면 전용 방에서 만나요.<br>
       • 전용 방에서 끝난 판만 인정. 공동 1등은 무효, 재경기.<br>
       • 리그 때 쓰던 <b>같은 기기·브라우저</b>로 접속해야 본인으로 인식돼요.<br>
-      • 다른 사람은 관전·채팅으로 구경할 수 있어요.</p>
+      • 우승자는 🏅 명예의 전당에 오르고 이름 옆에 배지가 붙어요.</p>
     </div>
     <div class="btnrow"><button class="btn primary" data-action="net-notice-close">확인</button></div>
   </div></div>`;
@@ -745,14 +808,14 @@ function eventTabHTML(st) {
   const over = now >= EVENT.end;
   const head = `<div class="evinfo">
     <p class="sheet-p">⏳ 리그 마감까지 <b class="evtimer">${formatRemain(EVENT.end - now)}</b><br>
-    <small>${EVENT.startLabel} 이후 ~ ${EVENT.endLabel}까지 <b>추가된 승수</b>로 리그 순위를 정해요. 상위 ${FINAL.slots}명이 🏆 파이널 진출!<br>
-    <b>🔥 연장전</b>: 11/26 오전 9시 45분 이전 승수는 <b>절반</b>만 인정돼요.<br>
+    <small>${EVENT.startLabel} ~ ${EVENT.endLabel} <b>승수</b>로 리그 순위를 정해요. 상위 ${FINAL.slots}명이 🏆 파이널 진출!<br>
+    ${EVENT.itemsOnly ? '<b>🎒 아이템전 방</b>에서 끝난 판만 집계돼요.<br>' : ''}
     모두 게임 중 <b>😝 메롱</b>을 한 판에 ${TONGUE_MAX}번, 현재 1위는 ${TONGUE_MAX + TONGUE_LEADER_BONUS}번 쓸 수 있어요.</small></p></div>`;
   const ev = leaguePoints(st.event || []);
   if (!ev.length) return `${head}<p class="sheet-p">아직 이벤트 기간에 끝난 대전이 없어요.</p>`;
   const crown = (r) => (r.rank === 1 && r.wins > 0 ? (over ? '🏆' : '👑') : r.rank);
   const rows = ev.map((r) => `<tr class="${r.pid === st.myPid ? 'me' : ''}${r.rank === 1 && r.wins > 0 ? ' win' : ''}"><td>${crown(r)}</td><td>${esc(r.name)}${r.pid === st.myPid ? ' (나)' : ''}</td><td>${r.wins}${r.preWins ? `<br><small class="halfnote">이전 ${r.preWins}→${r.preWins / 2}</small>` : ''}</td><td>${r.games}</td><td class="lpcell">${r.lp}${r.seed <= FINAL.slots ? ' 🏆' : ''}</td></tr>`).join('');
-  return `${head}<table class="rank"><tr><th></th><th>이름</th><th>추가 승</th><th>판</th><th>리그 점수</th></tr>${rows}</table>
+  return `${head}<table class="rank"><tr><th></th><th>이름</th><th>승</th><th>판</th><th>리그 점수</th></tr>${rows}</table>
     <p class="sheet-p"><small>🏆 = 파이널 진출권 (상위 ${FINAL.slots}명). 리그 점수 = ${FINAL.leagueMax} × 내 승수 ÷ 1위 승수.</small></p>
     <p class="sheet-p"><small>🔴 실시간 반영. 단독 1등만 승리로 쳐요. 승수가 같으면 공동 순위.</small></p>`;
 }
@@ -917,11 +980,11 @@ export function netHTML(net, notice = '') {
             <div class="roommeta">${(r.final.pids || []).includes(net.myPid) ? '<b>내 경기 · 탭해서 입장</b>' : '참가자 전용 · 시작하면 관전할 수 있어요'}</div>
           </div>` : r.started ? `
           <div class="roomitem live" data-action="net-spectate" data-code="${esc(r.code)}">
-            <div class="roomtitle"><span class="livetag">● ${r.final ? '🏆 토너먼트 경기 중' : '게임 중'}</span> ${esc(r.title)}</div>
+            <div class="roomtitle"><span class="livetag">● ${r.final ? '🏆 토너먼트 경기 중' : '게임 중'}</span> ${r.items ? '<span class="itemtag">🎒</span> ' : ''}${esc(r.title)}</div>
             <div class="roommeta">👑 ${esc(r.hostName)} · ${r.playerCount}명 · 👀 ${r.spectators || 0}명 관전 · <b>탭해서 관전</b></div>
           </div>` : `
           <div class="roomitem" data-action="net-lobby-join" data-code="${esc(r.code)}">
-            <div class="roomtitle">${esc(r.title)}</div>
+            <div class="roomtitle">${r.items ? '<span class="itemtag">🎒 아이템전</span> ' : ''}${esc(r.title)}</div>
             <div class="roommeta">👑 ${esc(r.hostName)} · ${r.playerCount}/4명 · ⏱ ${Math.round((r.turnLimitMs || 45000) / 1000)}초</div>
           </div>`)).join('');
       body = `${finalBannerHTML(net.eventRows, net.finalState, net.myPid)}${eventBannerHTML(net.eventRows)}
@@ -947,6 +1010,10 @@ export function netHTML(net, notice = '') {
         <div class="airow"><span>⏱ 턴 시간제한</span><div class="aibtns">
           <button class="aibtn ${tl === 20000 ? 'sel' : ''}" data-action="net-timelimit" data-ms="20000">20초</button>
           <button class="aibtn ${tl === 45000 ? 'sel' : ''}" data-action="net-timelimit" data-ms="45000">45초</button>
+        </div></div>
+        <div class="airow"><span>🎒 아이템전 <small>(사람끼리만, 2차 이벤트 집계)</small></span><div class="aibtns">
+          <button class="aibtn ${net.pendingItems ? 'sel' : ''}" data-action="net-items" data-on="1">켜기</button>
+          <button class="aibtn ${net.pendingItems ? '' : 'sel'}" data-action="net-items" data-on="0">끄기</button>
         </div></div>
         <div class="btnrow"><button class="btn primary" data-action="net-host-create">방 만들기</button>
         <button class="btn ghost" data-action="net-menu">뒤로</button></div>`;
@@ -979,7 +1046,8 @@ export function netHTML(net, notice = '') {
       const finKey = finalKeyOf(net.shortCode);
       body = `${finKey ? `<p class="sheet-p finlobby">🏆 <b>${MATCH_LABEL[finKey]}</b><br><small>상대가 "내 경기 입장"을 누르면 들어와요. 둘이 모이면 시작하세요.</small></p>` : codeHtml}<div class="roster">${roster}</div>
         <p class="sheet-p">⏱ 턴 시간제한: ${Math.round((net.turnLimitMs || 45000) / 1000)}초</p>
-        ${maxAi > 0 && !finKey ? `<div class="airow"><span>🤖 남는 자리 AI로 채우기 <small>(어려움)</small></span><div class="aibtns">${aiBtns}</div></div>` : ''}
+        ${net.items ? '<p class="sheet-p itemroom">🎒 <b>아이템전</b> · 시작할 때 아이템 2개씩 · AI 없음</p>' : ''}
+        ${maxAi > 0 && !finKey && !net.items ? `<div class="airow"><span>🤖 남는 자리 AI로 채우기 <small>(어려움)</small></span><div class="aibtns">${aiBtns}</div></div>` : ''}
         <p class="sheet-p">${net.names.length}명${net.aiCount ? ` + AI ${net.aiCount}명` : ''} (총 ${total}인)</p>
         <div class="btnrow">
         ${!net.usePeer && net.names.length < 4 ? '<button class="btn alt" data-action="net-host-invite">➕ 게스트 초대</button>' : ''}

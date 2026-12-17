@@ -25,6 +25,16 @@ export const PHASES = {
   FINISHED: 'finished',
 };
 
+// ---------- item mode (multiplayer event variant) ----------
+// Every player starts with ITEMS_PER_PLAYER random items. An item is used in the
+// player's own action phase, before the turn's action, at most one per turn.
+export const ITEMS = ['thief', 'gust', 'rush', 'snatch', 'shield', 'coin', 'coupon', 'candy'];
+export const ITEM_WEIGHT = { thief: 3, gust: 3, rush: 3, snatch: 1, shield: 3, coin: 3, coupon: 3, candy: 3 };
+export const ITEMS_PER_PLAYER = 2;
+export const ITEM_TARGETED = ['thief', 'rush', 'snatch']; // aimed at an opponent: a shield blocks them
+export const COUPON_DISCOUNT = 2;
+export const RUSH_TURN_MS = 10000;
+
 // Rule interpretations the written rules leave open. Change here, not in engine logic.
 export const RULE_CHOICES = {
   // Rare/legend purchase: the required master ball is paid IN ADDITION to any

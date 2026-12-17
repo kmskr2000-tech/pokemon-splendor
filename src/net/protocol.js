@@ -74,6 +74,8 @@ function canonState(s) {
       evolved: ids(p.evolved),
     })),
     endTriggeredBy: s.endTriggeredBy,
+    // Item mode only (undefined is dropped, so normal games hash as before).
+    items: s.itemMode ? { t: s.itemTurn, p: (s.players || []).map((p) => [p.items || [], p.fx || {}]) } : undefined,
   };
 }
 

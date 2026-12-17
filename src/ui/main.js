@@ -53,7 +53,7 @@ showInAppGuide();
 import { CARDS } from '../data/cards.js?v=1797492265';
 import { ACHIEVEMENTS, checkAchievements } from '../data/achievements.js?v=1797492265';
 import { CHALLENGES, challengeWon } from '../data/challenges.js?v=1797492265';
-import { createController } from './controller.js?v=1797492265';
+import { createController, describeItem } from './controller.js?v=1797492265';
 import * as V from './view.js?v=1797492265';
 import { NetSession, EMOTES, TONGUE } from '../net/session.js?v=1797492265';
 import { listRooms, watchRooms, loadMatches, watchMatches, watchFinalPick, writeFinalPick } from '../net/fireroom.js?v=1797492265';
@@ -90,18 +90,32 @@ let netNotice = ''; // one-shot notice shown on the start/net screen
 let netHelpOpen = false;
 let noticeOpen = false; // event rules notice
 let champOpen = false; // final winner announcement
-const CHAMP_KEY = 'pks-final-champ-seen-v1';
+const CHAMP_KEY = 'pks-final-champ-seen-v2';
 const champSeen = () => { try { return !!storage?.getItem(CHAMP_KEY); } catch { return true; } };
 // Final tournament state for the lobby/stats, recomputed when its inputs change
 // (match records, the pick) or the clock moves on (phase deadlines).
 let hallOpen = false; // hall of fame overlay
+// Item mode: announce every item use to everyone (top bubble + sound).
+let _lastItemShown = null;
+function showItemFlash(ev) {
+  const box = document.getElementById('emotetoast');
+  if (!box || !ctrl) return;
+  const el = document.createElement('div');
+  const mine = ev.target === ctrl.human && !ctrl.spectator;
+  el.className = `emote-bubble itemflash${mine ? ' hitme' : ''}${ev.blocked ? ' blocked' : ''}`;
+  el.textContent = `${ctrl.game.players[ev.player]?.name ?? ''}: ${describeItem(ev, ctrl)}`;
+  box.appendChild(el);
+  while (box.children.length > 3) box.removeChild(box.firstChild);
+  setTimeout(() => el.remove(), 4000);
+  try { if (mine) sfx.lose(); else sfx.reserve(); } catch {}
+}
 // Hall of fame (past champions) and their name badges; inputs change rarely.
 let _hallMemo = { m: null, p: null, v: null, b: new Map() };
 function hallNow() {
   if (!net || !net.matches) return _hallMemo;
-  if (_hallMemo.m !== net.matches || _hallMemo.p !== net.finalPick) {
-    const v = hallOfFame(net.matches, net.finalPick || null);
-    _hallMemo = { m: net.matches, p: net.finalPick, v, b: championBadges(v) };
+  if (_hallMemo.m !== net.matches || _hallMemo.p !== net.picks) {
+    const v = hallOfFame(net.matches, net.picks);
+    _hallMemo = { m: net.matches, p: net.picks, v, b: championBadges(v) };
   }
   return _hallMemo;
 }
@@ -114,7 +128,7 @@ function finalNow() {
   }
   return _finMemo.v;
 }
-const NOTICE_KEY = 'pks-notice-final-v1'; // bump to show a new notice once to everyone
+const NOTICE_KEY = 'pks-notice-ev2-v1'; // bump to show a new notice once to everyone
 let friendStats = null; // { loading, error, rows, myPid } while the friend-stats overlay is open
 let dexOpen = false;
 let dexDetail = null;
@@ -170,6 +184,10 @@ function render() {
   else lastTurnPlayer = -1;
 
   document.body.classList.toggle('spectating', !!(ctrl && ctrl.spectator));
+  if (ctrl && ctrl.lastItemEvent && ctrl.lastItemEvent !== _lastItemShown) {
+    _lastItemShown = ctrl.lastItemEvent;
+    showItemFlash(ctrl.lastItemEvent);
+  }
   if (ctrl) for (const [id, fn] of Object.values(regions)) setHTML(id, fn(ctrl));
   // Champion badges: by player id in lists, by seat in a game.
   if (net) {
@@ -445,8 +463,10 @@ function openNet() {
   net.eventRows = null; // lobby event banner (current leader)
   // Show the updated event rules once to every player.
   try { if (!storage?.getItem(NOTICE_KEY)) noticeOpen = true; } catch {}
+  net.pendingItems = Date.now() >= EVENT.start && Date.now() < FINAL.end; // item mode on by default during the event
   net.matches = null; // live match records (league standings + tournament sets)
   net.finalPick = null; // league winner's semifinal pick
+  net.picks = {}; // pick per season
   const gotMatches = (m) => {
     if (!net) return;
     net.matches = m;
@@ -456,8 +476,10 @@ function openNet() {
   stopEventWatch();
   try {
     const u1 = watchMatches(gotMatches, () => {});
-    const u2 = watchFinalPick((p) => { if (net) { net.finalPick = p; if (!ctrl) render(); } });
-    _eventUnwatch = () => { u1(); u2(); };
+    const u2 = watchFinalPick((p) => { if (net) { net.finalPick = p; net.picks = { ...net.picks, [FINAL.pickId]: p }; if (!ctrl) render(); } }, FINAL.pickId);
+    // Past seasons' picks (hall of fame).
+    const u3 = watchFinalPick((p) => { if (net) { net.picks = { ...net.picks, '0PICK0': p }; if (!ctrl) render(); } }, '0PICK0');
+    _eventUnwatch = () => { u1(); u2(); u3(); };
   } catch {
     loadMatches().then(gotMatches).catch(() => {});
   }
@@ -490,7 +512,7 @@ async function enterFinalMatch() {
   if (open) { net.guestJoin(name, open.code); return; }
   net.usePeer = true;
   net.hostCreate(name, `🏆 ${m.label} · ${m.a.name} vs ${m.b.name}`, 45000,
-    { key: m.key, pids: [m.a.pid, m.b.pid], prefix: finalRoomPrefix(m.key) });
+    { key: m.key, pids: [m.a.pid, m.b.pid], prefix: finalRoomPrefix(m.key) }, !!FINAL.items);
 }
 
 // Both players opened a room for the same match at once: the one with the later
@@ -865,9 +887,9 @@ document.addEventListener('click', (e) => {
       break;
     case 'net-final-pick': if (net && d.pid) {
       if (!window.confirm(`4강 상대로 ${d.name || ''}을(를) 지명할까요? 바꿀 수 없어요.`)) break;
-      writeFinalPick({ pid: d.pid, name: d.name || '', by: net.myPid }).then((p) => {
+      writeFinalPick({ pid: d.pid, name: d.name || '', by: net.myPid }, FINAL.pickId).then((p) => {
         if (!net) return;
-        if (p) net.finalPick = p; else netNotice = '지명 저장에 실패했어요. 다시 시도해주세요.';
+        if (p) { net.finalPick = p; net.picks = { ...net.picks, [FINAL.pickId]: p }; } else netNotice = '지명 저장에 실패했어요. 다시 시도해주세요.';
         render();
       });
       return;
@@ -875,6 +897,14 @@ document.addEventListener('click', (e) => {
     case 'net-stats-close': closeFriendStats(); break;
     case 'net-stats-tab': if (friendStats) friendStats.tab = ['duel', 'event', 'final'].includes(d.tab) ? d.tab : 'all'; break;
     case 'net-help-close': netHelpOpen = false; break;
+    case 'net-items': if (net) { net.pendingItems = d.on === '1'; } break;
+    case 'item-open': if (ctrl) ctrl.openItem(d.item); break;
+    case 'item-target': if (ctrl) ctrl.itemTarget(d.id); break;
+    case 'item-use': if (ctrl) {
+      const res = ctrl.useItem({ color: d.color, tier: d.tier, card: d.card });
+      if (res && res.ok) sfx.reserve();
+      break;
+    }
     case 'net-timelimit': if (net) {
       const ms = Number(d.ms);
       net.pendingTurnLimit = (ms === 20000) ? 20000 : 45000;
@@ -887,7 +917,7 @@ document.addEventListener('click', (e) => {
       const title = titleEl ? titleEl.value.trim().slice(0, 20) : '';
       const turnLimitMs = net.pendingTurnLimit || 45000;
       net.pendingTurnLimit = null;
-      net.hostCreate(name, title, turnLimitMs);
+      net.hostCreate(name, title, turnLimitMs, null, !!net.pendingItems);
       return;
     } break;
     case 'net-host-invite': if (net) { netNotice = ''; net.hostInvite(); return; } break;

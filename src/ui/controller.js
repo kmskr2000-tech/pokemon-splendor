@@ -3,8 +3,8 @@
 // only translates taps into engine actions and surfaces engine error codes.
 
 import {
-  COLORS, MASTER, PHASES, MAX_HAND,
-  createGame, applyAction, legalActions, computePayment, evolveOptions, getCurrentPlayer, tokenCount,
+  COLORS, MASTER, PHASES, MAX_HAND, ITEM_TARGETED,
+  createGame, applyAction, legalActions, computePayment, evolveOptions, getCurrentPlayer, tokenCount, canUseItem,
 } from '../core/index.js?v=1797492265';
 import { chooseAction } from '../ai/heuristic.js?v=1797492265';
 
@@ -19,6 +19,18 @@ export const BALLS = {
 
 export const TRAINERS = ['지우', '이슬', '웅이', '로이'];
 
+// Item mode: display info per item id.
+export const ITEM_INFO = {
+  thief: { icon: '🌀', name: '도둑질', desc: '상대 1명의 볼 1개를 가져와요 (마스터볼 제외).' },
+  gust: { icon: '💨', name: '날려버리기', desc: '보드 한 단계의 카드 4장을 전부 새로 깔아요.' },
+  rush: { icon: '⏰', name: '재촉', desc: '상대 1명의 다음 턴 제한시간이 10초가 돼요.' },
+  snatch: { icon: '🧲', name: '가로채기', desc: '상대가 찜한 카드 1장을 내 찜으로 가져와요.' },
+  shield: { icon: '🛡', name: '방어', desc: '다음 내 차례까지, 나를 노린 아이템을 한 번 막아요.' },
+  coin: { icon: '💰', name: '부적금화', desc: '원하는 색 볼 1개를 더 받아요 (마스터볼 제외).' },
+  coupon: { icon: '🎫', name: '할인쿠폰', desc: '이번 턴에 잡는 포켓몬의 비용이 2 줄어요.' },
+  candy: { icon: '🍬', name: '이상한사탕', desc: '다음 진화 1회는 보너스 조건 없이 할 수 있어요.' },
+};
+
 const ERROR_TEXT = {
   bad_ball_count: '서로 다른 볼 3개를 골라주세요 (남은 종류가 적으면 그만큼만).',
   supply_empty: '공급처에 없는 볼이에요.',
@@ -32,6 +44,11 @@ const ERROR_TEXT = {
   discard_full: '필요한 개수를 다 골랐어요. 바꾸려면 − 로 줄이세요.',
   discard_owned: '가진 볼보다 많이 반환할 수 없어요.',
   cannot_evolve: '진화할 수 없어요.',
+  item_used: '아이템은 한 턴에 하나만 쓸 수 있어요.',
+  no_item: '가지고 있지 않은 아이템이에요.',
+  bad_target: '대상을 골라주세요.',
+  bad_item_choice: '그 선택으로는 쓸 수 없어요.',
+  items_off: '아이템전이 아니에요.',
   pass_not_allowed: '아직 할 수 있는 행동이 있어요.',
 };
 
@@ -53,7 +70,7 @@ function secretPersonalities(seed, playerCount) {
 // `resume` ({ game, log }) restores a saved game instead of dealing a new one.
 // `hooks.onCatch(cardId, kind)` fires for the human's captures/evolutions, `hooks.onChange()` after
 // every accepted action, `hooks.onEnd(won)` once when the game finishes (persistence lives outside).
-export function createController({ cards, seed, humanName = '나', aiNames = ['지우', '이슬', '웅이'], resume = null, hooks = {}, difficulty = 'normal', challenge = null, mp = null }) {
+export function createController({ cards, seed, humanName = '나', aiNames = ['지우', '이슬', '웅이'], resume = null, hooks = {}, difficulty = 'normal', challenge = null, mp = null, items = false }) {
   const cardsById = new Map(cards.map((c) => [c.id, c]));
   // mp: { names: [...humanNames], me: index, aiNames: [...] } — multiplayer.
   // Humans first, then AI seats (acted by the host, relayed to guests).
@@ -65,6 +82,7 @@ export function createController({ cards, seed, humanName = '나', aiNames = ['�
   const game = resume?.game ?? createGame({
     cards,
     seed,
+    items: !!(items && mp), // item mode is multiplayer only
     players: mpPlayers ?? [{ name: humanName, isAI: false }, ...aiNames.map((name) => ({ name, isAI: true }))],
   });
   // createGame only copies whitelisted fields; re-attach the remote flag for mp humans.
@@ -220,6 +238,31 @@ export function createController({ cards, seed, humanName = '나', aiNames = ['�
     },
     closeSheet() { this.sheet = null; },
 
+    // ---- items (item mode) ----
+    canUseItem() { return this.isHumanTurn && canUseItem(this.game); },
+    openItem(item) {
+      if (!this.canUseItem() || !this.me.items.includes(item)) return;
+      this.balls = [];
+      this.message = '';
+      // With a single opponent there is nothing to choose.
+      const others = this.game.players.filter((p) => p.id !== this.human);
+      const target = ITEM_TARGETED.includes(item) && others.length === 1 ? others[0].id : null;
+      this.sheet = { kind: 'item', item, target };
+    },
+    itemTarget(playerId) {
+      if (this.sheet && this.sheet.kind === 'item') this.sheet = { ...this.sheet, target: Number(playerId) };
+    },
+    useItem(params = {}) {
+      const sh = this.sheet;
+      if (!sh || sh.kind !== 'item') return null;
+      const action = { type: 'item', item: sh.item };
+      if (ITEM_TARGETED.includes(sh.item)) action.target = sh.target;
+      if (params.color) action.color = params.color;
+      if (params.tier) action.tier = Number(params.tier);
+      if (params.card) action.cardId = params.card;
+      return this.dispatch(action);
+    },
+
     // ---- actions (all go through the engine) ----
     dispatch(action) {
       const actor = this.game.current;
@@ -239,6 +282,7 @@ export function createController({ cards, seed, humanName = '나', aiNames = ['�
       for (const ev of res.events) {
         const line = describeEvent(ev, this);
         if (line) this.log.push(line);
+        if (ev.type === 'item') this.lastItemEvent = { ...ev, n: (this.lastItemEvent?.n || 0) + 1 };
         if ((ev.player !== this.human || this.spectator) && ['takeBalls', 'takeTwo', 'buy', 'reserve', 'evolve'].includes(ev.type)) {
           this.lastAIEvent = ev;
         }
@@ -301,6 +345,18 @@ export function evoText(card, cardsById) {
   return `→ ${next?.name ?? '?'}<br>(${req})`;
 }
 
+/** "🌀 도둑질 → 이름 (슈퍼볼)" style text for an item event (without the user's name). */
+export function describeItem(ev, ctrl) {
+  const info = ITEM_INFO[ev.item] || { icon: '🎒', name: ev.item };
+  const tg = Number.isInteger(ev.target) ? ` → ${ctrl.game.players[ev.target]?.name ?? '?'}` : '';
+  if (ev.blocked) return `${info.icon} ${info.name}${tg} · 🛡 방어로 막힘!`;
+  let extra = '';
+  if (ev.color) extra = ` (${BALLS[ev.color].name})`;
+  else if (ev.cardId) extra = ` (${ctrl.cardsById.get(ev.cardId)?.name ?? ''})`;
+  else if (ev.tier) extra = ` (${ev.tier}단계)`;
+  return `${info.icon} ${info.name}${tg}${extra}`;
+}
+
 export function describeEvent(ev, ctrl) {
   const who = ctrl.game.players[ev.player]?.name;
   const name = (id) => ctrl.cardsById.get(id)?.name ?? id;
@@ -313,6 +369,7 @@ export function describeEvent(ev, ctrl) {
     case 'discard': return `${who}: ${balls(ev.tokens)} 반환`;
     case 'evolve': return `${who}: ${name(ev.from)} → ${name(ev.to)} 진화!`;
     case 'pass': return `${who}: 차례 넘김`;
+    case 'item': return `${who}: ${describeItem(ev, ctrl)}`;
     case 'timeout': return `${who}: ⏰ 시간 초과로 차례 넘김`;
     case 'endTriggered': return `${who}가 21점 달성! 마지막 라운드`;
     case 'gameEnd': return '게임 종료';

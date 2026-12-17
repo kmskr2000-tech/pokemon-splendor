@@ -4,7 +4,7 @@
 import {
   COLORS, MASTER, TOKEN_KEYS, MASTER_TOTAL, TOKENS_PER_COLOR, MAX_TOKENS, MAX_HAND,
   WIN_POINTS, TIER_KEYS, RESERVABLE_TIER_KEYS, TABLE_SLOTS, SPECIAL_TIER_KEYS, PHASES,
-  RULE_CHOICES,
+  RULE_CHOICES, ITEMS, ITEM_WEIGHT, ITEMS_PER_PLAYER, ITEM_TARGETED, COUPON_DISCOUNT,
 } from './constants.js?v=1797492265';
 import { nextInt, shuffle } from './rng.js?v=1797492265';
 
@@ -62,14 +62,34 @@ export function computePayment(player, card) {
   const bonuses = getBonuses(player);
   const payment = zeroTokens();
   let deficit = 0;
+  const needs = couponNeeds(player, card, bonuses);
   for (const c of COLORS) {
-    const need = Math.max(0, (card.cost[c] || 0) - bonuses[c]);
+    const need = needs[c];
     const pay = Math.min(need, player.tokens[c]);
     payment[c] = pay;
     deficit += need - pay;
   }
   payment[MASTER] = deficit + requiredExtraMasters(card);
   return payment[MASTER] <= player.tokens[MASTER] ? payment : null;
+}
+
+// Per-color cost after bonuses and an active coupon (item mode). The coupon first
+// covers colors the player is short of, then trims the rest in color order.
+function couponNeeds(player, card, bonuses) {
+  const needs = {};
+  for (const c of COLORS) needs[c] = Math.max(0, (card.cost[c] || 0) - bonuses[c]);
+  let d = (player.fx && player.fx.coupon) || 0;
+  for (const c of COLORS) {
+    if (d <= 0) break;
+    const cut = Math.min(d, Math.max(0, needs[c] - player.tokens[c]));
+    needs[c] -= cut; d -= cut;
+  }
+  for (const c of COLORS) {
+    if (d <= 0) break;
+    const cut = Math.min(d, needs[c]);
+    needs[c] -= cut; d -= cut;
+  }
+  return needs;
 }
 
 function requiredExtraMasters(card) {
@@ -107,7 +127,9 @@ export function evolveOptions(state, player) {
   const options = [];
   for (const card of player.tableau) {
     if (!card.evolvesTo || !card.evolveReq) continue;
-    if (!Object.entries(card.evolveReq).every(([c, n]) => bonuses[c] >= n)) continue;
+    // Rare candy (item mode): the next evolution ignores the bonus requirement.
+    const candy = !!(player.fx && player.fx.candy);
+    if (!candy && !Object.entries(card.evolveReq).every(([c, n]) => bonuses[c] >= n)) continue;
     if (player.hand.some((c) => c.id === card.evolvesTo)) {
       options.push({ cardId: card.id, nextId: card.evolvesTo, from: 'hand' });
     } else if (findOnTable(state, card.evolvesTo)) {
@@ -138,7 +160,7 @@ export function getRanking(state) {
 // ---------- setup ----------
 
 // players: [{ name, isAI?, tileId? }], cards: full card list (see design doc 2.1).
-export function createGame({ cards, players, seed = 1 }) {
+export function createGame({ cards, players, seed = 1, items = false }) {
   const n = players.length;
   if (n < 2 || n > 4) throw new Error('players must be 2-4');
   if (new Set(cards.map((c) => c.id)).size !== cards.length) throw new Error('duplicate card id');
@@ -181,7 +203,29 @@ export function createGame({ cards, players, seed = 1 }) {
 
   state.startPlayer = nextInt(state, n);
   state.current = state.startPlayer;
+  if (items) dealItems(state);
   return state;
+}
+
+// Item mode: each player gets ITEMS_PER_PLAYER different random items (weighted).
+function dealItems(state) {
+  state.itemMode = true;
+  state.itemTurn = -1; // turn number in which the current player already used an item
+  for (const p of state.players) {
+    const pool = ITEMS.flatMap((k) => Array.from({ length: ITEM_WEIGHT[k] }, () => k));
+    p.items = [];
+    p.fx = {};
+    while (p.items.length < ITEMS_PER_PLAYER) {
+      const k = pool[nextInt(state, pool.length)];
+      if (!p.items.includes(k)) p.items.push(k);
+    }
+  }
+}
+
+/** Can the current player use an item right now (item mode, action phase, none used this turn)? */
+export function canUseItem(state) {
+  return !!state.itemMode && state.phase === PHASES.ACTION && state.itemTurn !== state.turn
+    && (getCurrentPlayer(state).items || []).length > 0;
 }
 
 // ---------- legal actions ----------
@@ -251,7 +295,7 @@ export function applyAction(state, action) {
   const player = getCurrentPlayer(s);
   const phaseOf = {
     takeBalls: PHASES.ACTION, takeTwo: PHASES.ACTION, reserve: PHASES.ACTION,
-    buy: PHASES.ACTION, pass: PHASES.ACTION,
+    buy: PHASES.ACTION, pass: PHASES.ACTION, item: PHASES.ACTION,
     discard: PHASES.DISCARD,
     evolve: PHASES.EVOLVE, skipEvolve: PHASES.EVOLVE,
   };
@@ -268,6 +312,7 @@ export function applyAction(state, action) {
     case 'reserve': error = doReserve(s, player, action, events); break;
     case 'buy': error = doBuy(s, player, action, events); break;
     case 'pass': error = doPass(state, s, events); break;
+    case 'item': error = doItem(s, player, action, events); break;
     case 'timeout': error = doTimeout(s, events); break;
     case 'discard': error = doDiscard(s, player, action, events); break;
     case 'evolve': error = doEvolve(s, player, action, events); break;
@@ -352,7 +397,8 @@ function doBuy(s, player, { cardId, payment }, events) {
     card = found.card;
   }
   let pay = payment;
-  if (pay === undefined) {
+  const coupon = !!(player.fx && player.fx.coupon);
+  if (pay === undefined || coupon) { // with a coupon the engine always works out the price
     pay = computePayment(player, card);
     if (!pay) return 'cannot_afford';
   } else {
@@ -367,6 +413,7 @@ function doBuy(s, player, { cardId, payment }, events) {
   if (handIdx >= 0) player.hand.splice(handIdx, 1);
   else takeFromTable(s, found.key, found.idx);
   player.tableau.push(card);
+  if (coupon) delete player.fx.coupon;
   s.passStreak = 0;
   events.push({ type: 'buy', player: s.current, cardId: card.id, payment: { ...pay } });
   afterAction(s, events);
@@ -416,8 +463,91 @@ function doTimeout(s, events) {
     }
     toEvolvePhase(s, events);
   } else {
+    // Item mode: stolen/bonus balls can leave a player over the limit without an
+    // action; trim at random so a timeout never ends a turn above MAX_TOKENS.
+    const over = tokenCount(player) - MAX_TOKENS;
+    if (over > 0) {
+      const pool = [];
+      for (const k of TOKEN_KEYS) for (let i = 0; i < player.tokens[k]; i++) pool.push(k);
+      shuffle(s, pool);
+      const tokens = {};
+      for (let i = 0; i < over; i++) { tokens[pool[i]] = (tokens[pool[i]] || 0) + 1; player.tokens[pool[i]] -= 1; s.supply[pool[i]] += 1; }
+      events.push({ type: 'discard', player: s.current, tokens });
+    }
     endTurn(s, events);
   }
+  return null;
+}
+
+// ---------- items (item mode) ----------
+
+// { type: 'item', item, target?, color?, tier?, cardId? }. Using an item does not end
+// the turn; the player still takes a normal action afterwards.
+function doItem(s, player, a, events) {
+  if (!s.itemMode) return 'items_off';
+  if (s.itemTurn === s.turn) return 'item_used';
+  const idx = (player.items || []).indexOf(a.item);
+  if (idx < 0 || !ITEMS.includes(a.item)) return 'no_item';
+  const ev = { type: 'item', player: s.current, item: a.item };
+  let target = null;
+  if (ITEM_TARGETED.includes(a.item)) {
+    if (!Number.isInteger(a.target) || a.target === s.current || !s.players[a.target]) return 'bad_target';
+    target = s.players[a.target];
+    ev.target = a.target;
+  }
+  // Validate first (nothing is spent on an invalid use).
+  switch (a.item) {
+    case 'thief':
+      if (!COLORS.includes(a.color) || target.tokens[a.color] < 1) return 'bad_item_choice';
+      break;
+    case 'snatch':
+      if (player.hand.length >= MAX_HAND) return 'hand_full';
+      if (!target.hand.some((c) => c.id === a.cardId)) return 'bad_item_choice';
+      break;
+    case 'gust':
+      if (!RESERVABLE_TIER_KEYS.includes(String(a.tier))) return 'bad_item_choice';
+      break;
+    case 'coin':
+      if (!COLORS.includes(a.color) || s.supply[a.color] < 1) return 'bad_item_choice';
+      break;
+    default: break;
+  }
+  player.items.splice(idx, 1);
+  s.itemTurn = s.turn;
+  if (target && target.fx && target.fx.shield) {
+    delete target.fx.shield; // one block, then it is gone
+    ev.blocked = true;
+    events.push(ev);
+    return null;
+  }
+  switch (a.item) {
+    case 'thief':
+      target.tokens[a.color] -= 1; player.tokens[a.color] += 1; ev.color = a.color;
+      break;
+    case 'snatch': {
+      const [card] = target.hand.splice(target.hand.findIndex((c) => c.id === a.cardId), 1);
+      player.hand.push(card); ev.cardId = card.id;
+      break;
+    }
+    case 'rush':
+      target.fx = target.fx || {}; target.fx.rush = true;
+      break;
+    case 'gust': {
+      const key = String(a.tier);
+      const deck = s.decks[key];
+      for (const c of s.table[key]) if (c) deck.push(c);
+      shuffle(s, deck);
+      s.table[key] = Array.from({ length: TABLE_SLOTS[key] }, () => deck.shift() ?? null);
+      ev.tier = Number(a.tier);
+      break;
+    }
+    case 'shield': player.fx = player.fx || {}; player.fx.shield = true; break;
+    case 'coin': s.supply[a.color] -= 1; player.tokens[a.color] += 1; ev.color = a.color; break;
+    case 'coupon': player.fx = player.fx || {}; player.fx.coupon = COUPON_DISCOUNT; break;
+    case 'candy': player.fx = player.fx || {}; player.fx.candy = true; break;
+    default: break;
+  }
+  events.push(ev);
   return null;
 }
 
@@ -443,6 +573,12 @@ function doDiscard(s, player, { tokens }, events) {
 function doEvolve(s, player, { cardId }, events) {
   const option = evolveOptions(s, player).find((o) => o.cardId === cardId);
   if (!option) return 'cannot_evolve';
+  if (player.fx && player.fx.candy) {
+    const from = player.tableau.find((c) => c.id === cardId);
+    const bonuses = getBonuses(player);
+    const met = Object.entries(from.evolveReq).every(([c, n]) => bonuses[c] >= n);
+    if (!met) delete player.fx.candy; // spent only when it was actually needed
+  }
   let next;
   if (option.from === 'hand') {
     next = player.hand.splice(player.hand.findIndex((c) => c.id === option.nextId), 1)[0];
@@ -479,6 +615,10 @@ function endTurn(s, events) {
     s.endTriggeredBy = s.current;
     events.push({ type: 'endTriggered', player: s.current });
   }
+  if (s.itemMode) {
+    const me = getCurrentPlayer(s);
+    if (me.fx) { delete me.fx.coupon; delete me.fx.rush; } // unused coupon / rushed turn end here
+  }
   const next = (s.current + 1) % s.config.playerCount;
   if (s.endTriggeredBy !== null && next === s.startPlayer) {
     finishGame(s, events);
@@ -487,6 +627,8 @@ function endTurn(s, events) {
   s.current = next;
   s.turn += 1;
   s.phase = PHASES.ACTION;
+  // A shield lasts until its owner's next turn starts.
+  if (s.itemMode && s.players[next].fx) delete s.players[next].fx.shield;
 }
 
 function finishGame(s, events) {

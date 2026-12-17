@@ -1,6 +1,7 @@
 // Multiplayer session: owns the NetRoom, the lockstep protocol flow, and the
 // multiplayer controller. main.js only renders `session` state and forwards taps.
 
+import { RUSH_TURN_MS } from '../core/constants.js?v=1797492265';
 import { CARDS } from '../data/cards.js?v=1797492265';
 import { createController } from '../ui/controller.js?v=1797492265';
 import { NetRoom } from './webrtc.js?v=1797492265';
@@ -9,6 +10,9 @@ import { buildResults, cleanPid, eventStandings, eventLeaders, isEventActive, EV
 import { MSG, makeMsg, stateHash } from './protocol.js?v=1797492265';
 
 const MAX_PLAYERS = 4;
+// Item-mode room codes start with 'I' (never in a normal code), so item games can
+// be told apart in the stored records without extra fields.
+export const ITEM_ROOM_PREFIX = 'I';
 export const EMOTES = ['😂', '🖕', '⏰', '중국인', '10🖕🖕', '멈와와', '호재허', '송탁', '해장'];
 const EMOTE_COOLDOWN_MS = 2500;
 // Event emote: every player may send it TONGUE_MAX times per game; the current
@@ -65,6 +69,7 @@ export class NetSession {
     this.actionCount = 0; // host: applied actions (authoritative snapshot sequence)
     this._commitChain = Promise.resolve(); // host: ordered snapshot->broadcast chain
     this.final = null; // host: tournament match room info { key, pids, prefix }
+    this.items = false; // item-mode room/game
     this.spectators = 0; // live spectator count of this room
     this._specUnwatch = null; // players: spectator-count watcher
     this._liveUnwatch = null; // spectator: snapshot watcher
@@ -108,7 +113,7 @@ export class NetSession {
         // Guest: connection open -> introduce ourselves; host replies with welcome+roster.
         // Include rejoin seat if we have one for this room code.
         if (this.role === 'guest' && this.room) {
-          const hello = { name: this.myName, pid: this.myPid };
+          const hello = { name: this.myName, pid: this.myPid, cap: { items: 1 } };
           const rj = this.usePeer && this.lastCode ? this.loadRejoin(this.lastCode) : null;
           if (rj) hello.rejoin = rj.playerIndex;
           this.room.send(makeMsg(MSG.HELLO, hello));
@@ -121,7 +126,7 @@ export class NetSession {
         // Guest socket dropped and came back after the host already saw us leave:
         // re-send HELLO with our saved seat so the host hands it back from AI.
         if (this.role === 'guest' && this.room && this.phase === 'playing') {
-          const hello = { name: this.myName, pid: this.myPid };
+          const hello = { name: this.myName, pid: this.myPid, cap: { items: 1 } };
           const rj = this.usePeer && this.lastCode ? this.loadRejoin(this.lastCode) : null;
           if (rj) hello.rejoin = rj.playerIndex;
           this.room.send(makeMsg(MSG.HELLO, hello));
@@ -138,9 +143,11 @@ export class NetSession {
 
   // final: { key, pids: [a, b], prefix } makes a tournament match room: only the
   // two listed players may join, and no AI seats.
-  async hostCreate(name, title = '', turnLimitMs = DEFAULT_TURN_LIMIT_MS, final = null) {
+  // items: true makes an item-mode room (people only, room code starts with 'I').
+  async hostCreate(name, title = '', turnLimitMs = DEFAULT_TURN_LIMIT_MS, final = null, items = false) {
     this.role = 'host';
     this.final = final;
+    this.items = !!items;
     this.myName = this.cleanName(name);
     this.turnLimitMs = turnLimitMs;
     this.names = [this.myName];
@@ -154,7 +161,8 @@ export class NetSession {
     try {
       if (this.usePeer) {
         this.shortCode = await this.room.hostCreate(this.myName, title, this.turnLimitMs,
-          final ? { prefix: final.prefix, final: { key: final.key, pids: final.pids } } : {});
+          final ? { prefix: final.prefix, final: { key: final.key, pids: final.pids }, items: this.items }
+            : { prefix: this.items ? ITEM_ROOM_PREFIX : '', items: this.items });
         // Remember the room so the host can rejoin their own seat (index 0)
         // after a disconnect, once a guest has taken over as host.
         this.saveRejoin(this.shortCode, 0);
@@ -227,16 +235,17 @@ export class NetSession {
 
   hostStart() {
     if (this.final) { this.aiCount = 0; if (this.names.length !== 2) return; }
+    if (this.items) this.aiCount = 0; // item mode: people only
     const total = this.names.length + this.aiCount;
     if (this.names.length < 1 || total < 2 || total > MAX_PLAYERS) return;
     const seed = (crypto.getRandomValues(new Uint32Array(1))[0] || 1);
     this.aiNames = this.pickAiNames();
-    this.beginGame(seed, [...this.names], 0, this.aiNames);
-    this.room.broadcast(makeMsg(MSG.START, { seed, names: this.names, pids: this.pids, aiNames: this.aiNames, turnLimitMs: this.turnLimitMs }));
+    this.beginGame(seed, [...this.names], 0, this.aiNames, this.items);
+    this.room.broadcast(makeMsg(MSG.START, { seed, names: this.names, pids: this.pids, aiNames: this.aiNames, turnLimitMs: this.turnLimitMs, items: this.items }));
     // Mark room as started so it disappears from lobby. Also write start info
     // as a fallback in case the broadcast message is missed.
     if (this.room && typeof this.room.markStarted === 'function') {
-      this.room.markStarted({ seed, names: this.names, pids: this.pids, aiNames: this.aiNames, turnLimitMs: this.turnLimitMs }).catch(() => {});
+      this.room.markStarted({ seed, names: this.names, pids: this.pids, aiNames: this.aiNames, turnLimitMs: this.turnLimitMs, items: this.items }).catch(() => {});
     }
   }
 
@@ -270,6 +279,8 @@ export class NetSession {
         }
         if (this.names.length >= MAX_PLAYERS) return;
         if (this.peerToPlayer[peerIdx] != null) return; // already joined
+        // Item mode needs a client that knows the item rules.
+        if (this.items && !(m.cap && m.cap.items)) return;
         // Tournament room: just the two players of this match.
         if (this.final && (this.names.length >= 2 || !this.final.pids.includes(cleanPid(m.pid)))) return;
         const idx = this.names.length;
@@ -391,7 +402,7 @@ export class NetSession {
       case MSG.REJOIN_OK:
         if (Array.isArray(m.pids)) this.pids = m.pids;
         // Rejoin accepted: rebuild at the given seat, then take the live state.
-        this.beginGame(m.seed, m.names, m.playerIndex, m.aiNames || []);
+        this.beginGame(m.seed, m.names, m.playerIndex, m.aiNames || [], !!(m.state && m.state.itemMode));
         this.ctrl.game = m.state;
         // Sync AI-takeover flags (base AI seats are indices >= names.length).
         if (Array.isArray(m.aiTakeover)) {
@@ -425,7 +436,7 @@ export class NetSession {
       case MSG.START:
         if (Array.isArray(m.pids)) this.pids = m.pids;
         if (m.turnLimitMs) this.turnLimitMs = m.turnLimitMs;
-        this.beginGame(m.seed, m.names, this.myIndex, m.aiNames || []);
+        this.beginGame(m.seed, m.names, this.myIndex, m.aiNames || [], !!m.items);
         break;
       case MSG.ACTION: {
         if (this.phase !== 'playing' || !this.ctrl) return;
@@ -536,12 +547,13 @@ export class NetSession {
     else this.guestMsg(m);
   }
 
-  beginGame(seed, names, myIndex, aiNames = []) {
+  beginGame(seed, names, myIndex, aiNames = [], items = false) {
+    this.items = !!items;
     // Lockstep: every client builds the identical deterministic engine.
     // hooks are empty — no dex/save/achievement recording in multiplayer (v1).
     // AI seats (if any) are acted by the host; their actions are relayed like any other.
     // Multiplayer AI is fixed to hard difficulty.
-    const ctrl = createController({ cards: CARDS, seed, mp: { names, me: myIndex, aiNames }, hooks: {}, difficulty: 'hard' });
+    const ctrl = createController({ cards: CARDS, seed, mp: { names, me: myIndex, aiNames }, hooks: {}, difficulty: 'hard', items: this.items });
     const raw = ctrl.dispatch.bind(ctrl);
     const self = this;
     // Expose turn timer to UI via mp object.
@@ -551,13 +563,13 @@ export class NetSession {
       const res = raw(action);
       if (res.ok) {
         self.sendAction(action, actor);
-        self.resetTurnTimer();
+        if (action.type !== 'item') self.resetTurnTimer(); // using an item buys no extra time
       }
       return res;
     };
     ctrl.applyRemote = (action) => {
       const res = raw(action);
-      if (res.ok) self.resetTurnTimer();
+      if (res.ok && action.type !== 'item') self.resetTurnTimer();
       return res;
     };
     this.ctrl = ctrl;
@@ -642,7 +654,8 @@ export class NetSession {
     if (si.turnLimitMs) this.turnLimitMs = si.turnLimitMs;
     if (Array.isArray(si.pids)) this.pids = si.pids; // champion badges for spectators
     // Seat 0 (the room creator) fills the bottom panel; everyone else is shown above.
-    const ctrl = createController({ cards: CARDS, seed: si.seed >>> 0, mp: { names: si.names, me: 0, aiNames: si.aiNames || [] }, hooks: {}, difficulty: 'hard' });
+    this.items = !!si.items;
+    const ctrl = createController({ cards: CARDS, seed: si.seed >>> 0, mp: { names: si.names, me: 0, aiNames: si.aiNames || [] }, hooks: {}, difficulty: 'hard', items: this.items });
     ctrl.spectator = true;
     Object.defineProperty(ctrl, 'isHumanTurn', { get: () => false });
     const raw = ctrl.dispatch.bind(ctrl);
@@ -713,7 +726,10 @@ export class NetSession {
   /** Reset the 90s turn timer. Called on game start and after each action. */
   resetTurnTimer() {
     if (this.role === 'spectator') return; // spectators follow the snapshot time
-    this.turnDeadline = Date.now() + this.turnLimitMs;
+    // Item mode: a rushed player gets a short turn.
+    const g = this.ctrl && this.ctrl.game;
+    const rushed = !!(g && g.players[g.current] && g.players[g.current].fx && g.players[g.current].fx.rush);
+    this.turnDeadline = Date.now() + (rushed ? Math.min(RUSH_TURN_MS, this.turnLimitMs) : this.turnLimitMs);
   }
 
   /** Get remaining seconds for current turn. */
