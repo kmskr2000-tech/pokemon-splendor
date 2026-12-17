@@ -1,15 +1,15 @@
 // Pure HTML-string renderers. Each takes the controller and returns markup; main.js owns the DOM.
 // All text interpolated here comes from our own card data / constants (no user input).
 
-import { COLORS, MASTER, PHASES, TOKEN_KEYS } from '../core/constants.js?v=1797503993';
-import { getBonuses, getPoints, tokenCount, bonusList, isSpecial } from '../core/engine.js?v=1797503993';
-import { BALLS, TRAINERS, evoText, ITEM_INFO } from './controller.js?v=1797503993';
-import { dexSummary } from '../storage/store.js?v=1797503993';
-import { ACHIEVEMENTS } from '../data/achievements.js?v=1797503993';
-import { CHALLENGES, challengeProgress } from '../data/challenges.js?v=1797503993';
-import { EVENT, FINAL, formatRemain, leaguePoints } from '../net/stats.js?v=1797503993';
-import { MATCH_KEYS, MATCH_LABEL, finalKeyOf, myOpenMatch } from '../net/final.js?v=1797503993';
-import { TONGUE_MAX, TONGUE_LEADER_BONUS } from '../net/session.js?v=1797503993';
+import { COLORS, MASTER, PHASES, TOKEN_KEYS } from '../core/constants.js?v=1797504116';
+import { getBonuses, getPoints, tokenCount, bonusList, isSpecial } from '../core/engine.js?v=1797504116';
+import { BALLS, TRAINERS, evoText, ITEM_INFO } from './controller.js?v=1797504116';
+import { dexSummary } from '../storage/store.js?v=1797504116';
+import { ACHIEVEMENTS } from '../data/achievements.js?v=1797504116';
+import { CHALLENGES, challengeProgress } from '../data/challenges.js?v=1797504116';
+import { EVENT, FINAL, formatRemain, leaguePoints } from '../net/stats.js?v=1797504116';
+import { MATCH_KEYS, MATCH_LABEL, finalKeyOf, myOpenMatch } from '../net/final.js?v=1797504116';
+import { TONGUE_MAX, TONGUE_LEADER_BONUS } from '../net/session.js?v=1797504116';
 
 const diffLabel = { easy: '쉬움', normal: '보통', hard: '어려움' };
 
