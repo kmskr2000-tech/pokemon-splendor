@@ -129,7 +129,7 @@ export function opponentsHTML(ctrl) {
       .map((k) => `<span class="otp">${ballImg(k, 'mini2')}${p.tokens[k]}</span>`).join('');
     return `
     <button class="opp px ${s.current === p.id && !ctrl.finished ? 'active' : ''}" data-action="opp" data-id="${p.id}">
-      <div class="nm">${trainerFaceSrc(p.name) ? `<img class="tface" src="${trainerFaceSrc(p.name)}" alt="">` : ''}${p.isAI ? 'AI ' : '📡 '}${esc(p.name)}</div>
+      <div class="nm">${trainerFaceSrc(p.name) ? `<img class="tface" src="${trainerFaceSrc(p.name)}" alt="">` : ''}${p.isAI ? 'AI ' : '📡 '}${seatBadge(ctrl, p.id)}${esc(p.name)}</div>
       <div class="sc">${getPoints(p)}</div>
       <div class="olbl2">보너스(할인)</div>
       <div class="pips">${bonusPips(p)}</div>
@@ -198,7 +198,7 @@ export function meHTML(ctrl) {
   const b = getBonuses(me);
   const tc = tokenCount(me);
   return `<div class="row1">
-      <div class="who">${me.name}<span class="sc">${getPoints(me)}점</span></div>
+      <div class="who">${seatBadge(ctrl, ctrl.human)}${me.name}<span class="sc">${getPoints(me)}점</span></div>
       <div class="tkcount ${tc >= 10 ? 'full' : ''}">볼 ${tc}/10</div>
       <div class="evcount">진화 ${me.evolved.length}회</div>
     </div>
@@ -757,6 +757,36 @@ function eventTabHTML(st) {
     <p class="sheet-p"><small>🔴 실시간 반영. 단독 1등만 승리로 쳐요. 승수가 같으면 공동 순위.</small></p>`;
 }
 
+// Champion badge next to a name (seat-based in a game, pid-based in lists).
+const seatBadge = (ctrl, seat) => {
+  const b = ctrl.mp && ctrl.mp.badges && ctrl.mp.badges[seat];
+  return b ? `<span class="champbadge" title="이벤트 우승자">${b}</span>` : '';
+};
+const pidBadge = (badges, pid) => {
+  const b = badges && badges.get && badges.get(pid);
+  return b ? `<span class="champbadge" title="이벤트 우승자">${b}</span>` : '';
+};
+
+// Hall of fame: past event champions.
+export function hallHTML(hall, myPid = '') {
+  const cards = (hall || []).map((s) => {
+    if (!s.champion) return `<div class="hallcard"><div class="halltitle">${s.title} <small>${s.sub}</small></div><p class="sheet-p">아직 우승자가 정해지지 않았어요.</p></div>`;
+    const rows = s.table.map((r, i) => `<tr class="${i === 0 ? 'win' : ''} ${r.pid === myPid ? 'me' : ''}"><td>${i === 0 ? s.badge : i + 1}</td><td>${esc(r.name)}${r.pid === myPid ? ' (나)' : ''}</td><td>${r.lp}</td><td>${r.tp}</td><td class="lpcell">${r.total}</td></tr>`).join('');
+    return `<div class="hallcard">
+      <div class="halltitle">${s.title} <small>${s.sub}</small></div>
+      <div class="hallchamp"><span class="hallcup">${s.badge}</span><b>${esc(s.champion.name)}</b></div>
+      <p class="sheet-p">${s.period} · 리그 ${s.champion.lp}점 + 토너먼트 ${s.champion.tp}점 = <b>${s.champion.total}점</b></p>
+      <table class="rank"><tr><th></th><th>이름</th><th>리그</th><th>토너</th><th>합계</th></tr>${rows}</table>
+    </div>`;
+  }).join('');
+  return `<div class="overlay"><div class="panel netpanel">
+    <div class="title">🏅 명예의 전당</div>
+    ${hall ? cards || '<p class="sheet-p">아직 기록이 없어요.</p>' : '<p class="sheet-p">불러오는 중…</p>'}
+    <p class="sheet-p"><small>우승자는 이름 옆에 배지가 붙어요 (대전 화면, 대기실, 전적).</small></p>
+    <div class="btnrow"><button class="btn primary" data-action="net-hall-close">닫기</button></div>
+  </div></div>`;
+}
+
 // Final tournament tab. st.final = finalState(...).
 function finalTabHTML(st) {
   const fin = st.final;
@@ -820,7 +850,7 @@ export function friendStatsHTML(st) {
   else if (tab === 'all') {
     if (!st.rows.length) body = '<p class="sheet-p">아직 기록된 대전이 없어요.<br><small>친구와 멀티 게임을 끝까지 하면 쌓여요.</small></p>';
     else {
-      const rows = st.rows.map((r, i) => `<tr class="${r.pid === st.myPid ? 'me' : ''}"><td>${i + 1}</td><td>${esc(r.name)}${r.pid === st.myPid ? ' (나)' : ''}</td><td>${r.wins}</td><td>${r.draws}</td><td>${r.losses}</td><td>${r.rate}%</td><td>${fmt(r.lastAt)}</td></tr>`).join('');
+      const rows = st.rows.map((r, i) => `<tr class="${r.pid === st.myPid ? 'me' : ''}"><td>${i + 1}</td><td>${pidBadge(st.badges, r.pid)}${esc(r.name)}${r.pid === st.myPid ? ' (나)' : ''}</td><td>${r.wins}</td><td>${r.draws}</td><td>${r.losses}</td><td>${r.rate}%</td><td>${fmt(r.lastAt)}</td></tr>`).join('');
       body = `<table class="rank"><tr><th></th><th>이름</th><th>승</th><th>무</th><th>패</th><th>승률</th><th>최근</th></tr>${rows}</table>
       <p class="sheet-p"><small>단독 1등만 승리, 공동 1등은 무승부. AI 좌석과, 사람 1명 + AI만 있던 판은 제외.</small></p>`;
     }
@@ -870,7 +900,7 @@ export function netHelpHTML() {
 
 export function netHTML(net, notice = '') {
   const roster = net.names.map((name, i) =>
-    `<div class="roster-row">${i === 0 ? '👑' : '🎮'} ${esc(name)}${i === net.myIndex ? ' (나)' : ''}</div>`).join('');
+    `<div class="roster-row">${i === 0 ? '👑' : '🎮'} ${pidBadge(net.badges, (net.pids || [])[i])}${esc(name)}${i === net.myIndex ? ' (나)' : ''}</div>`).join('');
   let body = '';
   switch (net.phase) {
     case 'menu': {
@@ -903,7 +933,8 @@ export function netHTML(net, notice = '') {
         <button class="btn ghost" data-action="net-lobby-refresh">🔄 새로고침</button></div>
         <div class="btnrow">${modeBtn}
         <button class="btn ghost" data-action="net-help">❓ 대전 방법</button></div>
-        <div class="btnrow"><button class="btn alt" data-action="net-notice">📢 이벤트 공지</button></div>
+        <div class="btnrow"><button class="btn alt" data-action="net-hall">🏅 명예의 전당</button>
+        <button class="btn alt" data-action="net-notice">📢 이벤트 공지</button></div>
         <div class="btnrow"><button class="btn alt" data-action="net-stats">🏆 친구 전적</button>
         <button class="btn ghost" data-action="net-leave">닫기</button></div>`;
       break;

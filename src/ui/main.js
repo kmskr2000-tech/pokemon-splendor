@@ -58,7 +58,7 @@ import * as V from './view.js?v=1795745800';
 import { NetSession, EMOTES, TONGUE } from '../net/session.js?v=1795745800';
 import { listRooms, watchRooms, loadMatches, watchMatches, watchFinalPick, writeFinalPick } from '../net/fireroom.js?v=1795745800';
 import { aggregateStats, duelPairs, eventStandings, EVENT, FINAL, formatRemain } from '../net/stats.js?v=1795745800';
-import { finalState, myOpenMatch, finalRoomPrefix, MATCH_LABEL } from '../net/final.js?v=1795745800';
+import { finalState, myOpenMatch, finalRoomPrefix, MATCH_LABEL, hallOfFame, championBadges } from '../net/final.js?v=1795745800';
 import { getBonuses, getPoints, bonusList } from '../core/engine.js?v=1795745800';
 import { startBGM, stopBGM, unlockAudio } from '../audio/bgm.js?v=1795745800';
 import { sfx, setSFXEnabled } from '../audio/sfx.js?v=1795745800';
@@ -94,6 +94,17 @@ const CHAMP_KEY = 'pks-final-champ-seen-v1';
 const champSeen = () => { try { return !!storage?.getItem(CHAMP_KEY); } catch { return true; } };
 // Final tournament state for the lobby/stats, recomputed when its inputs change
 // (match records, the pick) or the clock moves on (phase deadlines).
+let hallOpen = false; // hall of fame overlay
+// Hall of fame (past champions) and their name badges; inputs change rarely.
+let _hallMemo = { m: null, p: null, v: null, b: new Map() };
+function hallNow() {
+  if (!net || !net.matches) return _hallMemo;
+  if (_hallMemo.m !== net.matches || _hallMemo.p !== net.finalPick) {
+    const v = hallOfFame(net.matches, net.finalPick || null);
+    _hallMemo = { m: net.matches, p: net.finalPick, v, b: championBadges(v) };
+  }
+  return _hallMemo;
+}
 let _finMemo = { m: null, p: null, t: -1, v: null };
 function finalNow() {
   if (!net || !net.matches) return null;
@@ -160,6 +171,14 @@ function render() {
 
   document.body.classList.toggle('spectating', !!(ctrl && ctrl.spectator));
   if (ctrl) for (const [id, fn] of Object.values(regions)) setHTML(id, fn(ctrl));
+  // Champion badges: by player id in lists, by seat in a game.
+  if (net) {
+    const h = hallNow();
+    net.hall = h.v;
+    net.badges = h.b;
+    if (ctrl && ctrl.mp) ctrl.mp.badges = (net.pids || []).map((pid) => h.b.get(pid) || '');
+    if (friendStats) friendStats.badges = h.b;
+  }
   let overlay;
   if (net && !ctrl) {
     net.finalState = finalNow();
@@ -169,6 +188,8 @@ function render() {
   }
   if (champOpen && net && !ctrl && net.finalState && net.finalState.champion) {
     overlay = V.championHTML(net.finalState);
+  } else if (hallOpen && net && !ctrl) {
+    overlay = V.hallHTML(net.hall, net.myPid);
   } else if (friendStats && net && !ctrl) {
     overlay = V.friendStatsHTML(friendStats);
   } else if (noticeOpen && net && !ctrl) {
@@ -830,6 +851,8 @@ document.addEventListener('click', (e) => {
     } break;
     case 'net-help': netHelpOpen = true; break;
     case 'net-notice': noticeOpen = true; break;
+    case 'net-hall': hallOpen = true; break;
+    case 'net-hall-close': hallOpen = false; break;
     case 'net-notice-close':
       noticeOpen = false;
       try { storage?.setItem(NOTICE_KEY, '1'); } catch {}
@@ -906,7 +929,7 @@ document.addEventListener('click', (e) => {
       if (t) { t.select(); try { navigator.clipboard.writeText(t.value); netNotice = '복사됐어요.'; } catch { netNotice = '복사가 안 되면 직접 드래그해서 복사해주세요.'; } }
       break;
     }
-    case 'net-leave': if (net) { netHelpOpen = false; noticeOpen = false; closeFriendStats(); net.end(); return; } break;
+    case 'net-leave': if (net) { netHelpOpen = false; noticeOpen = false; hallOpen = false; closeFriendStats(); net.end(); return; } break;
     case 'tut-next': tutAdvance(); return;
     case 'tut-done': tutorial = null; break;
     case 'tut-skip': tutorial = null; break;

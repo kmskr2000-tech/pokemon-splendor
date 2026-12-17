@@ -610,3 +610,13 @@ button.orsv:hover { border-color: #4ade80; }
 .champline { font-size: 14px; color: #fff; }
 .champline b, .champname { color: #fbbf24; }
 .champname { font-size: 30px; text-align: center; margin: 6px 0 10px; text-shadow: 3px 3px 0 #000; }
+
+/* ---------- hall of fame / champion badge ---------- */
+.champbadge { display: inline-block; margin-right: 3px; filter: drop-shadow(0 0 3px #fbbf24); }
+.hallcard { background: linear-gradient(160deg, #1a1405, #3b2a00); border: 3px solid #fbbf24; padding: 12px 10px; margin-bottom: 12px; text-align: center; }
+.halltitle { color: #fbbf24; font-size: 14px; margin-bottom: 6px; }
+.halltitle small { color: #c9b98a; font-size: 10px; margin-left: 4px; }
+.hallchamp { font-size: 26px; color: #fff; text-shadow: 3px 3px 0 #000; margin: 4px 0 6px; }
+.hallchamp b { color: #fde68a; }
+.hallcup { margin-right: 8px; filter: drop-shadow(0 0 6px #fbbf24); }
+.hallcard .rank { margin-bottom: 0; text-align: left; }

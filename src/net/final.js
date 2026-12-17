@@ -132,3 +132,28 @@ export function myOpenMatch(state, pid) {
   }
   return null;
 }
+
+// ---------- hall of fame ----------
+// Past events and their winners, derived from the same records with each
+// season's (frozen) rules, so every client shows the same champion.
+export const SEASONS = [
+  { id: 1, title: '1차 이벤트', sub: '최다승 리그 + 파이널 토너먼트', period: '2026.11.23 ~ 12.3', badge: '🏆', event: EVENT, final: FINAL },
+];
+
+/**
+ * -> [{ id, title, sub, period, badge, champion: { pid, name, lp, tp, total } | null, table }]
+ * A season appears with champion = null until its final is decided.
+ */
+export function hallOfFame(matches, pick = null, now = Date.now()) {
+  return SEASONS.map((s) => {
+    const st = finalState(matches, pick, now, s.event, s.final);
+    return { id: s.id, title: s.title, sub: s.sub, period: s.period, badge: s.badge, champion: st.champion, table: st.table };
+  });
+}
+
+/** pid -> badge text of every season that player won (e.g. '🏆'). */
+export function championBadges(hall) {
+  const out = new Map();
+  for (const s of hall || []) if (s.champion) out.set(s.champion.pid, (out.get(s.champion.pid) || '') + s.badge);
+  return out;
+}

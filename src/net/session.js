@@ -236,7 +236,7 @@ export class NetSession {
     // Mark room as started so it disappears from lobby. Also write start info
     // as a fallback in case the broadcast message is missed.
     if (this.room && typeof this.room.markStarted === 'function') {
-      this.room.markStarted({ seed, names: this.names, aiNames: this.aiNames, turnLimitMs: this.turnLimitMs }).catch(() => {});
+      this.room.markStarted({ seed, names: this.names, pids: this.pids, aiNames: this.aiNames, turnLimitMs: this.turnLimitMs }).catch(() => {});
     }
   }
 
@@ -640,6 +640,7 @@ export class NetSession {
     }
     const si = live.startInfo;
     if (si.turnLimitMs) this.turnLimitMs = si.turnLimitMs;
+    if (Array.isArray(si.pids)) this.pids = si.pids; // champion badges for spectators
     // Seat 0 (the room creator) fills the bottom panel; everyone else is shown above.
     const ctrl = createController({ cards: CARDS, seed: si.seed >>> 0, mp: { names: si.names, me: 0, aiNames: si.aiNames || [] }, hooks: {}, difficulty: 'hard' });
     ctrl.spectator = true;
