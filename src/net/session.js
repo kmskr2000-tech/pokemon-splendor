@@ -1,12 +1,12 @@
 // Multiplayer session: owns the NetRoom, the lockstep protocol flow, and the
 // multiplayer controller. main.js only renders `session` state and forwards taps.
 
-import { CARDS } from '../data/cards.js?v=1797492038';
-import { createController } from '../ui/controller.js?v=1797492038';
-import { NetRoom } from './webrtc.js?v=1797492038';
-import { FirebaseRoom, writeMatch, loadMatches, readLiveRoom, watchLiveRoom, watchSpectators, watchChat, sendChat } from './fireroom.js?v=1797492038';
-import { buildResults, cleanPid, eventStandings, eventLeaders, isEventActive, EVENT, FINAL } from './stats.js?v=1797492038';
-import { MSG, makeMsg, stateHash } from './protocol.js?v=1797492038';
+import { CARDS } from '../data/cards.js?v=1797492265';
+import { createController } from '../ui/controller.js?v=1797492265';
+import { NetRoom } from './webrtc.js?v=1797492265';
+import { FirebaseRoom, writeMatch, loadMatches, readLiveRoom, watchLiveRoom, watchSpectators, watchChat, sendChat } from './fireroom.js?v=1797492265';
+import { buildResults, cleanPid, eventStandings, eventLeaders, isEventActive, EVENT, FINAL } from './stats.js?v=1797492265';
+import { MSG, makeMsg, stateHash } from './protocol.js?v=1797492265';
 
 const MAX_PLAYERS = 4;
 export const EMOTES = ['😂', '🖕', '⏰', '중국인', '10🖕🖕', '멈와와', '호재허', '송탁', '해장'];
