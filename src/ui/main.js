@@ -1101,7 +1101,7 @@ render();
 
 // ---------- maintenance ----------
 // From MAINT.from on, the whole game shows only the maintenance notice (no end date).
-const MAINT = { from: 1797552271000, reason: '강재원의 인사 압제' };
+const MAINT = { from: Infinity, reason: '강재원의 인사 압제' }; // off (set a timestamp to schedule maintenance)
 function enterMaintenance() {
   if (document.getElementById('maint')) return;
   try { if (net) net.end(); } catch { /* already closed */ }
