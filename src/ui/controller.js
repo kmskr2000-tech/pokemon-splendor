@@ -5,8 +5,8 @@
 import {
   COLORS, MASTER, PHASES, MAX_HAND, ITEM_TARGETED,
   createGame, applyAction, legalActions, computePayment, evolveOptions, getCurrentPlayer, tokenCount, canUseItem,
-} from '../core/index.js?v=1797551995';
-import { chooseAction } from '../ai/heuristic.js?v=1797551995';
+} from '../core/index.js?v=1797552117';
+import { chooseAction } from '../ai/heuristic.js?v=1797552117';
 
 export const BALLS = {
   monster: { file: 'poke-ball', name: '몬스터볼', short: '몬스터' },
