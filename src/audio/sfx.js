@@ -1,5 +1,5 @@
 // Sound effects via Web Audio API. Shares the AudioContext with bgm.js.
-import { unlockAudio } from './bgm.js?v=1797552117';
+import { unlockAudio } from './bgm.js?v=1797558593';
 
 let ctx = null;
 let sfxGain = null;

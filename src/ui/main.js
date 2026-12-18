@@ -50,20 +50,20 @@ function showInAppGuide() {
 }
 showInAppGuide();
 
-import { CARDS } from '../data/cards.js?v=1797552117';
-import { ACHIEVEMENTS, checkAchievements } from '../data/achievements.js?v=1797552117';
-import { CHALLENGES, challengeWon } from '../data/challenges.js?v=1797552117';
-import { createController, describeItem, ITEM_INFO } from './controller.js?v=1797552117';
-import * as V from './view.js?v=1797552117';
-import { NetSession, EMOTES, TONGUE } from '../net/session.js?v=1797552117';
-import { listRooms, watchRooms, loadMatches, watchMatches, watchFinalPick, writeFinalPick } from '../net/fireroom.js?v=1797552117';
-import { aggregateStats, duelPairs, eventStandings, EVENT, FINAL, formatRemain } from '../net/stats.js?v=1797552117';
-import { finalState, myOpenMatch, finalRoomPrefix, MATCH_LABEL, hallOfFame, championBadges } from '../net/final.js?v=1797552117';
-import { getBonuses, getPoints, bonusList } from '../core/engine.js?v=1797552117';
-import { startBGM, stopBGM, unlockAudio } from '../audio/bgm.js?v=1797552117';
-import { sfx, setSFXEnabled } from '../audio/sfx.js?v=1797552117';
-import { browserStorage, loadDex, loadSave, saveGame, clearSave, recordCatch, recordGame, loadOptions, saveOptions, loadAchv, unlockAchv, loadRecords, recordResult, victoryScore, loadChal, completeChal, getPlayerId } from '../storage/store.js?v=1797552117';
-import { createTurnAlerter } from './turn-alert.js?v=1797552117';
+import { CARDS } from '../data/cards.js?v=1797558593';
+import { ACHIEVEMENTS, checkAchievements } from '../data/achievements.js?v=1797558593';
+import { CHALLENGES, challengeWon } from '../data/challenges.js?v=1797558593';
+import { createController, describeItem, ITEM_INFO } from './controller.js?v=1797558593';
+import * as V from './view.js?v=1797558593';
+import { NetSession, EMOTES, TONGUE } from '../net/session.js?v=1797558593';
+import { listRooms, watchRooms, loadMatches, watchMatches, watchFinalPick, writeFinalPick } from '../net/fireroom.js?v=1797558593';
+import { aggregateStats, duelPairs, eventStandings, EVENT, FINAL, formatRemain } from '../net/stats.js?v=1797558593';
+import { finalState, myOpenMatch, finalRoomPrefix, MATCH_LABEL, hallOfFame, championBadges } from '../net/final.js?v=1797558593';
+import { getBonuses, getPoints, bonusList } from '../core/engine.js?v=1797558593';
+import { startBGM, stopBGM, unlockAudio } from '../audio/bgm.js?v=1797558593';
+import { sfx, setSFXEnabled } from '../audio/sfx.js?v=1797558593';
+import { browserStorage, loadDex, loadSave, saveGame, clearSave, recordCatch, recordGame, loadOptions, saveOptions, loadAchv, unlockAchv, loadRecords, recordResult, victoryScore, loadChal, completeChal, getPlayerId } from '../storage/store.js?v=1797558593';
+import { createTurnAlerter } from './turn-alert.js?v=1797558593';
 
 const params = new URLSearchParams(location.search);
 const AI_DELAY = params.has('fast') ? 0 : 1600; // ?fast=1 skips the pacing delay (tests)

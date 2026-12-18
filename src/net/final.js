@@ -12,7 +12,7 @@
 //   the higher league seed.
 // - Overall winner: league points + tournament points (ties: tournament place).
 
-import { EVENT, FINAL, EVENT1, FINAL1, EVENT2, FINAL2, eventStandings, leaguePoints, cleanPid } from './stats.js?v=1797552117';
+import { EVENT, FINAL, EVENT1, FINAL1, EVENT2, FINAL2, eventStandings, leaguePoints, cleanPid } from './stats.js?v=1797558593';
 
 export const MATCH_KEYS = ['S1', 'S2', 'T3', 'F1'];
 export const MATCH_LABEL = { S1: '4강 1경기', S2: '4강 2경기', T3: '3·4위전', F1: '결승' };
