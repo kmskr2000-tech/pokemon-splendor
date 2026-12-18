@@ -146,7 +146,7 @@ function itemSheetHTML(ctrl, sh) {
   const others = s.players.filter((p) => p.id !== ctrl.human);
   const head = `<div class="sheet-back" data-action="close"></div><div class="sheet wide">
     <div class="sheet-title">${info.icon} ${info.name}</div><p class="sheet-p">${info.desc}</p>`;
-  const foot = (go = '') => `<div class="btnrow"><button class="btn ghost" data-action="close">취소</button>${go}</div></div>`;
+  const foot = (go = '') => `${ctrl.message ? `<div class="hint err">${ctrl.message}</div>` : ''}<div class="btnrow"><button class="btn ghost" data-action="close">취소</button>${go}</div></div>`;
   const needsTarget = ['thief', 'rush', 'snatch'].includes(sh.item);
   if (needsTarget && sh.target == null) {
     const list = others.map((p) => `<button class="btn alt" data-action="item-target" data-id="${p.id}">${esc(p.name)}${(p.fx || {}).shield ? ' 🛡' : ''}</button>`).join('');
@@ -189,7 +189,7 @@ export function opponentsHTML(ctrl) {
       <div class="pips">${bonusPips(p)}</div>
       <div class="olbl2">가진 볼</div>
       <div class="otks2">${tk || '<span class="none">없음</span>'}</div>
-      ${s.itemMode ? `<div class="oitems">🎒${(p.items || []).length}${fxChips(p)}</div>` : ''}
+      ${s.itemMode ? `<div class="oitems">${(p.items || []).map((k) => `<span class="oitem" title="${ITEM_INFO[k].name}">${ITEM_INFO[k].icon}</span>`).join('') || '<span class="oitemnone">🎒0</span>'}${fxChips(p)}</div>` : ''}
       <div class="meta">찜 ${p.hand.length} · 포켓몬 ${p.tableau.length}마리<br><span class="more">눌러서 자세히</span></div>
     </button>`;
   }).join('');
@@ -364,6 +364,8 @@ function oppSheetHTML(p, ctrl) {
     <div class="otks">${tokens}</div>
     <div class="olbl">■ 포켓몬 (${p.tableau.length}마리)</div>
     <div class="opoke">${groups || '<div class="empty-note">아직 없음</div>'}</div>
+    ${ctrl.state.itemMode ? `<div class="olbl">■ 아이템 (${(p.items || []).length})</div>
+    <div class="oitemlist">${(p.items || []).map((k) => `<div class="oitemrow"><b>${ITEM_INFO[k].icon} ${ITEM_INFO[k].name}</b> <small>${ITEM_INFO[k].desc}</small></div>`).join('') || '<div class="empty-note">없음</div>'}${fxChips(p) ? `<div class="oitemrow">적용 중:${fxChips(p)}</div>` : ''}</div>` : ''}
     <div class="olbl">■ 찜한 카드 (${p.hand.length}/3)</div>
     <div class="ohand">${hand}</div>
     <div class="btnrow"><button class="btn primary" data-action="close">닫기</button></div></div>`;
@@ -775,6 +777,7 @@ export function noticeHTML() {
       <h4>■ 🎒 아이템전이란</h4>
       <p>• 방 만들 때 <b>아이템전 켜기</b>를 고르면 돼요 (이벤트 기간엔 기본으로 켜져 있어요).<br>
       • 시작할 때 각자 <b>무작위 아이템 2개</b>를 받아요. 게임 중 추가로 얻지는 못해요.<br>
+      • 서로 가진 아이템은 <b>모두 공개</b>예요. 상대 칸의 아이콘을 보거나 눌러서 확인하세요.<br>
       • 내 차례에 행동하기 <b>전에</b>, 한 턴에 <b>1개</b>만 쓸 수 있어요. 쓰고 나서 평소처럼 행동해요.<br>
       • <b>사람끼리만</b> (AI 좌석 없음). 포켓몬·비용 등 나머지 규칙은 그대로예요.</p>
       <h4>■ 아이템 8종</h4>

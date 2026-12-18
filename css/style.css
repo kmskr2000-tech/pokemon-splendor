@@ -681,3 +681,9 @@ button.orsv:hover { border-color: #4ade80; }
 .maintreason { font-size: 12px; color: #b8b8d0; line-height: 2; margin-bottom: 14px; }
 .maintreason b { font-size: 17px; color: #fff; }
 .maintnote { font-size: 11px; color: var(--muted); }
+.oitem { font-size: 14px; margin: 0 1px; }
+.oitemnone { font-size: 10px; color: var(--muted); }
+.oitemlist { margin-bottom: 10px; }
+.oitemrow { font-size: 12px; color: #fff; padding: 4px 0; text-align: left; }
+.oitemrow b { color: #fde68a; }
+.oitemrow small { color: #b8b8d0; font-size: 10px; margin-left: 4px; }

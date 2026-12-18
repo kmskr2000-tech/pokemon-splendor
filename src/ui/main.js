@@ -111,7 +111,7 @@ function showItemFlash(ev) {
   if (!REDUCED_MOTION) {
     showItemCutIn(ev, mine);
     // Panels are re-rendered right after this call: decorate them once that is done.
-    setTimeout(() => itemBoardFx(ev), 0);
+    setTimeout(() => { try { itemBoardFx(ev); } catch (e) { console.error('item effect failed', e); } }, 0);
   }
 }
 
@@ -272,8 +272,11 @@ function render() {
   document.body.classList.toggle('spectating', !!(ctrl && ctrl.spectator));
   if (ctrl && ctrl.lastItemEvent && ctrl.lastItemEvent !== _lastItemShown) {
     _lastItemShown = ctrl.lastItemEvent;
-    showItemFlash(ctrl.lastItemEvent);
+    try { showItemFlash(ctrl.lastItemEvent); } catch (e) { console.error('item effect failed', e); }
   }
+  // An item sheet left open after the turn moved on (timeout, rushed turn) would
+  // sit over the board doing nothing: close it.
+  if (ctrl && ctrl.sheet && ctrl.sheet.kind === 'item' && !ctrl.canUseItem()) ctrl.sheet = null;
   if (ctrl) for (const [id, fn] of Object.values(regions)) setHTML(id, fn(ctrl));
   // Champion badges: by player id in lists, by seat in a game.
   if (net) {

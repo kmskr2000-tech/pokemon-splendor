@@ -591,7 +591,7 @@ export class FirebaseRoom {
       if (idx >= 0) {
         this._seenMsgs.add(key);
         const parsed = parseMsg(typeof m.data === 'string' ? m.data : '');
-        if (parsed) this.onmessage(idx, parsed);
+        if (parsed) { try { this.onmessage(idx, parsed); } catch (e) { console.error('host message failed', e); } }
       }
       // Clean up delivered message (only if we handled it).
       if (idx >= 0) child.ref.remove().catch(() => {});
@@ -657,7 +657,7 @@ export class FirebaseRoom {
             seen.add(child.key);
             const m = child.val() || {};
             const parsed = parseMsg(typeof m.data === 'string' ? m.data : '');
-            if (parsed) this.onmessage(0, parsed);
+            if (parsed) { try { this.onmessage(0, parsed); } catch (e) { console.error('guest message failed', e); } }
             child.ref.remove().catch(() => {});
           });
         };

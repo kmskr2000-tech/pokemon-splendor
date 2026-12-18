@@ -792,16 +792,20 @@ export class NetSession {
    */
   hostCommit(action, fromIdx, except = -1) {
     // The chain never stays rejected: a failed commit must not stall later ones.
-    const run = () => this._doCommit(action, fromIdx, except).catch(() => {});
+    // Freeze what this action produced now: by the time the chain gets here the
+    // live state may already hold the next action (an item, then a quick move).
+    let frozen = null;
+    try { frozen = { h: stateHash(this.ctrl.game), state: structuredClone(this.ctrl.game) }; } catch { /* fall back to the live state */ }
+    const run = () => this._doCommit(action, fromIdx, except, frozen).catch(() => {});
     this._commitChain = this._commitChain.then(run, run);
   }
 
-  async _doCommit(action, fromIdx, except = -1) {
+  async _doCommit(action, fromIdx, except = -1, frozen = null) {
     if (this.phase !== 'playing' || !this.ctrl || this.role !== 'host') return;
     this.actionCount += 1;
-    const h = stateHash(this.ctrl.game);
+    const h = frozen ? frozen.h : stateHash(this.ctrl.game);
     if (this.room && typeof this.room.writeSnapshot === 'function') {
-      await this.room.writeSnapshot(this.ctrl.game, h, this.actionCount, { from: fromIdx, action });
+      await this.room.writeSnapshot(frozen ? frozen.state : this.ctrl.game, h, this.actionCount, { from: fromIdx, action });
     }
     this.room.broadcast(makeMsg(MSG.ACTION, { from: fromIdx, action, h }), except);
     this.cb.onRender();
